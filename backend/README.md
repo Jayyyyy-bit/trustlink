@@ -120,6 +120,10 @@ All of the below sit behind `authenticate`; routes marked (verified) also requir
   `REQUIREMENT_PUBLISHED` ledger entry.
 - `GET /requirements` — the feed: open requirements only, ordered by closing
   time, excluding the caller's own.
+- `GET /requirements/mine` — the caller's own requirements, newest first. Quotation
+  counts only, never contents.
+- `GET /requirements/closed` — other buyers' requirements that closed in the last 7 days
+  (at most 10), most recent first.
 - `GET /requirements/:ref` — one requirement. Quotation contents are included
   only when the caller owns it and its closing time has passed; otherwise the
   response carries `quotationCount` only — enforced by never constructing the
@@ -132,3 +136,8 @@ All of the below sit behind `authenticate`; routes marked (verified) also requir
   submitting business. Appends a `QUOTATION_WITHDRAWN` entry and updates the row
   in place; the original row is never deleted.
 - `GET /quotations/mine` — the caller's own quotations, in full.
+
+Activity counts on a business (requirements posted, quotations submitted, and so on) are
+counted from the rows on every read. On other businesses, quotations that are still sealed
+are left out, so a buyer can't tell from a changing count who quoted on their requirement;
+`GET /me` includes them.

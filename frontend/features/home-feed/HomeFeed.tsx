@@ -162,6 +162,9 @@ function PhoneHomeFeed(props: HomeFeedProps) {
             <Pressable onPress={() => {}}><Text style={styles.manageAllLink}>Manage all</Text></Pressable>
           </View>
           <View style={{ gap: space.md }}>
+            {myRequirements.length === 0 && (
+              <Text style={styles.mutedSmall}>You haven&apos;t posted a requirement yet.</Text>
+            )}
             {myRequirements.map((r) => (
               <MyRequirementRow key={r.id} requirement={r} now={st.now} />
             ))}
@@ -178,6 +181,9 @@ function PhoneHomeFeed(props: HomeFeedProps) {
             your category.
           </Text>
           <View style={{ gap: space.md, marginTop: space.sm }}>
+            {recentlyClosed.length === 0 && (
+              <Text style={styles.mutedSmall}>Nothing has closed in the last 7 days.</Text>
+            )}
             {recentlyClosed.map((r) => (
               <ClosedRequirementRow key={r.id} requirement={r} buyerName={requirementBuyers[r.buyerId]?.displayName ?? requirementBuyers[r.buyerId]?.registeredName ?? ''} now={st.now} />
             ))}
@@ -281,6 +287,9 @@ function WideHomeFeed(props: HomeFeedProps) {
                 <Pressable onPress={() => {}}><Text style={styles.manageAllLink}>Manage all</Text></Pressable>
               </View>
               <View style={{ gap: space.md }}>
+                {myRequirements.length === 0 && (
+                  <Text style={styles.mutedSmall}>You haven&apos;t posted a requirement yet.</Text>
+                )}
                 {myRequirements.map((r) => (
                   <MyRequirementRow key={r.id} requirement={r} now={st.now} />
                 ))}
@@ -297,6 +306,9 @@ function WideHomeFeed(props: HomeFeedProps) {
                 in your category.
               </Text>
               <View style={{ gap: space.md, marginTop: space.sm }}>
+                {recentlyClosed.length === 0 && (
+                  <Text style={styles.mutedSmall}>Nothing has closed in the last 7 days.</Text>
+                )}
                 {recentlyClosed.map((r) => (
                   <ClosedRequirementRow key={r.id} requirement={r} buyerName={requirementBuyers[r.buyerId]?.displayName ?? requirementBuyers[r.buyerId]?.registeredName ?? ''} now={st.now} />
                 ))}

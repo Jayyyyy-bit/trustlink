@@ -12,6 +12,7 @@ import {
 import { DMMono_400Regular, DMMono_500Medium } from '@expo-google-fonts/dm-mono';
 import AppHeader from '../components/ui/AppHeader';
 import { useSessionGuard } from '../features/auth/useSessionGuard';
+import { USE_MOCK_DATA } from '../lib/api/flags';
 import { mockViewer, mockAlerts } from '../features/home-feed/mock';
 
 SplashScreen.preventAutoHideAsync();
@@ -32,7 +33,7 @@ export default function RootLayout() {
     DMMono_500Medium,
   });
   const pathname = usePathname();
-  useSessionGuard(pathname, loaded || error !== null);
+  const business = useSessionGuard(pathname, loaded || error !== null);
 
   useEffect(() => {
     if (loaded || error) SplashScreen.hideAsync();
@@ -43,7 +44,11 @@ export default function RootLayout() {
   return (
     <View style={{ flex: 1 }}>
       {!isPreLoginRoute(pathname) && (
-        <AppHeader viewer={mockViewer} alertCount={mockAlerts.filter((a) => !a.read).length} />
+        <AppHeader
+          viewer={USE_MOCK_DATA ? mockViewer : business}
+          // No alerts endpoint yet, so there's no real count to show.
+          alertCount={USE_MOCK_DATA ? mockAlerts.filter((a) => !a.read).length : 0}
+        />
       )}
       <View style={{ flex: 1 }}>
         <Stack screenOptions={{ headerShown: false }} />

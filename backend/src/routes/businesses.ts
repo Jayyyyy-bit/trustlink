@@ -40,14 +40,37 @@ export interface BusinessRow {
   member_since_year: number;
 }
 
-export const BUSINESS_COLUMNS = `
+/**
+ * The four activity counts, counted from the actual rows (the credibility_* count columns on
+ * businesses are never written). `business` is the table name or alias in the outer query.
+ *
+ * 'public' leaves out quotations that are still sealed or were withdrawn: everyone can read
+ * these counts, so one that moved on submission would let a buyer work out who just quoted
+ * on their sealed requirement. 'own' is for the business itself, which may know.
+ */
+export function activityCountColumns(business: string, audience: 'own' | 'public', prefix = ''): string {
+  const hidden = audience === 'own' ? "('WITHDRAWN')" : "('SUBMITTED', 'WITHDRAWN')";
+  const posted = `SELECT count(*)::int FROM requirements cr WHERE cr.buyer_id = ${business}.id`;
+  const quoted = `SELECT count(*)::int FROM quotations cq WHERE cq.respondent_id = ${business}.id`;
+  return `
+    (${posted} AND cr.status <> 'DRAFT') AS ${prefix}credibility_requirements_posted,
+    (${posted} AND cr.status = 'AWARDED') AS ${prefix}credibility_requirements_awarded,
+    (${quoted} AND cq.status NOT IN ${hidden}) AS ${prefix}credibility_quotations_submitted,
+    (${quoted} AND cq.status = 'AWARDED') AS ${prefix}credibility_quotations_awarded`;
+}
+
+const businessColumns = (audience: 'own' | 'public') => `
   id, registered_name, display_name, business_type, category, city, province,
   contact_person, contact_mobile, capabilities, service_areas,
   credibility_status, credibility_verified_at, credibility_recheck_due_at, credibility_tier,
-  credibility_requirements_posted, credibility_requirements_awarded,
-  credibility_quotations_submitted, credibility_quotations_awarded,
+  ${activityCountColumns('businesses', audience)},
   profile_completion_pct, member_since_year
 `;
+
+/** For any business other than the caller's. Select from `businesses`, unaliased. */
+export const PUBLIC_BUSINESS_COLUMNS = businessColumns('public');
+/** Only for the caller's own business. Select from `businesses`, unaliased. */
+export const OWN_BUSINESS_COLUMNS = businessColumns('own');
 
 export function toBusiness(row: BusinessRow): Business {
   return {
@@ -159,7 +182,7 @@ businessesRouter.post('/', authenticate, async (req, res) => {
          contact_person, contact_mobile, capabilities, service_areas,
          credibility_status, profile_completion_pct, member_since_year
        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'PENDING', 100, $12)
-       RETURNING ${BUSINESS_COLUMNS}`,
+       RETURNING ${OWN_BUSINESS_COLUMNS}`,
       [
         id,
         registeredName,
@@ -242,7 +265,7 @@ businessesRouter.patch('/me', authenticate, async (req, res) => {
 
   await refreshBusinessEmbeddings(req.businessId);
 
-  const { rows } = await pool.query<BusinessRow>(`SELECT ${BUSINESS_COLUMNS} FROM businesses WHERE id = $1`, [
+  const { rows } = await pool.query<BusinessRow>(`SELECT ${OWN_BUSINESS_COLUMNS} FROM businesses WHERE id = $1`, [
     req.businessId,
   ]);
   res.json(toBusiness(rows[0] as BusinessRow));
@@ -250,7 +273,7 @@ businessesRouter.patch('/me', authenticate, async (req, res) => {
 
 businessesRouter.get('/:id', authenticate, async (req, res) => {
   const { rows } = await pool.query<BusinessRow>(
-    `SELECT ${BUSINESS_COLUMNS} FROM businesses WHERE id = $1`,
+    `SELECT ${PUBLIC_BUSINESS_COLUMNS} FROM businesses WHERE id = $1`,
     [req.params.id],
   );
   const row = rows[0];

@@ -25,6 +25,16 @@ export function listRequirements(): Promise<Requirement[]> {
   return apiFetch<Requirement[]>('/requirements');
 }
 
+/** Everything the caller's own business has posted, newest first. */
+export function listMyRequirements(): Promise<Requirement[]> {
+  return apiFetch<Requirement[]>('/requirements/mine');
+}
+
+/** Other buyers' requirements that closed in the last 7 days, most recent first. */
+export function listRecentlyClosed(): Promise<Requirement[]> {
+  return apiFetch<Requirement[]>('/requirements/closed');
+}
+
 /** Create + publish are one step on the backend — there is no draft-save route. */
 export function createRequirement(input: CreateRequirementInput): Promise<Requirement> {
   return apiFetch<Requirement>('/requirements', { method: 'POST', body: input });
