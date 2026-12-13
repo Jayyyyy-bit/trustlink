@@ -1,5 +1,5 @@
-import { View, Text, StyleSheet } from 'react-native';
-import { color, font, fontSize, letterSpacing, radius, space } from '../../../components/ui/tokens';
+import { View, Text, StyleSheet, useWindowDimensions } from 'react-native';
+import { breakpoint, color, font, fontSize, letterSpacing, radius, space } from '../../../components/ui/tokens';
 import type { PostRequirementState } from '../../../lib/types';
 import { STEP_ORDER, STEP_LABELS } from '../constants';
 
@@ -8,6 +8,8 @@ import { STEP_ORDER, STEP_LABELS } from '../constants';
 
 export function SegmentedSteps({ step }: { step: PostRequirementState }) {
   const current = STEP_ORDER.indexOf(step);
+  const { width } = useWindowDimensions();
+  const isWide = width >= breakpoint.desktop;
   return (
     <View style={styles.segmentedSteps}>
       {STEP_ORDER.map((s, i) => {
@@ -15,7 +17,7 @@ export function SegmentedSteps({ step }: { step: PostRequirementState }) {
         const done = i < current;
         return (
           <View key={s} style={styles.segmentedStepItem}>
-            <Text style={[styles.segmentedStepLabel, now ? styles.segmentedStepLabelNow : done ? styles.segmentedStepLabelDone : null]} numberOfLines={1}>
+            <Text style={[styles.segmentedStepLabel, isWide ? null : styles.segmentedStepLabelPhone, now ? styles.segmentedStepLabelNow : done ? styles.segmentedStepLabelDone : null]} numberOfLines={1}>
               {STEP_LABELS[s].toUpperCase()}
             </Text>
             <View style={styles.segmentedStepTrack}>
@@ -30,8 +32,9 @@ export function SegmentedSteps({ step }: { step: PostRequirementState }) {
 
 const styles = StyleSheet.create({
   segmentedSteps: { flexDirection: 'row', alignItems: 'flex-start', gap: space.lg, width: '100%', maxWidth: 480 },
-  segmentedStepItem: { flex: 1, minWidth: 76, gap: space.xs },
+  segmentedStepItem: { flex: 1, minWidth: 0, gap: space.xs },
   segmentedStepLabel: { fontFamily: font.mono, fontSize: fontSize.micro, letterSpacing: letterSpacing.label, color: color.inkFaint },
+  segmentedStepLabelPhone: { letterSpacing: letterSpacing.normal },
   segmentedStepLabelNow: { fontFamily: font.monoMedium, color: color.ink },
   segmentedStepLabelDone: { color: color.inkMuted },
   segmentedStepTrack: { height: 4, borderRadius: radius.pill, backgroundColor: color.border, overflow: 'hidden' },

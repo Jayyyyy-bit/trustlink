@@ -1,10 +1,10 @@
 // features/onboarding/components/BottomBar.tsx
 // Back (from step two onward) on the left, the segmented step indicator centred, Continue
-// on the right — three equal-flex columns so the centre stays centred regardless of
-// whether Back is present.
+// on the right — the two sides share width equally, so the centre stays centred whether or
+// not Back is present. Phones don't have room for all three, so the steps get their own row.
 
-import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { font, fontSize, space, layout, color } from '../../../components/ui/tokens';
+import { View, Text, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
+import { breakpoint, font, fontSize, space, layout, color } from '../../../components/ui/tokens';
 import { ActionButton } from './ActionButton';
 import { SegmentedSteps } from './SegmentedSteps';
 import type { FormStep } from '../types';
@@ -20,8 +20,15 @@ export function BottomBar({
   onContinue: () => void;
   continueLabel: string;
 }) {
+  const { width } = useWindowDimensions();
+  const isWide = width >= breakpoint.desktop;
   return (
     <View style={styles.bottomBar}>
+      {!isWide && (
+        <View style={styles.stepsRow}>
+          <SegmentedSteps step={step} />
+        </View>
+      )}
       <View style={styles.bottomBarInner}>
         <View style={styles.bottomBarSide}>
           {onBack && (
@@ -30,9 +37,11 @@ export function BottomBar({
             </Pressable>
           )}
         </View>
-        <View style={styles.bottomBarCenter}>
-          <SegmentedSteps step={step} />
-        </View>
+        {isWide && (
+          <View style={styles.bottomBarCenter}>
+            <SegmentedSteps step={step} />
+          </View>
+        )}
         <View style={[styles.bottomBarSide, styles.bottomBarSideRight]}>
           <ActionButton label={continueLabel} variant="primary" onPress={onContinue} />
         </View>
@@ -54,6 +63,8 @@ const styles = StyleSheet.create({
   },
   bottomBarSide: { flex: 1, minWidth: 0, justifyContent: 'center' },
   bottomBarSideRight: { alignItems: 'flex-end' },
-  bottomBarCenter: { flex: 1, alignItems: 'center', minWidth: 0 },
+  stepsRow: { width: '100%', alignItems: 'center', paddingHorizontal: layout.screenPadding, paddingTop: space.md },
+  // Twice a side's share, so the longest step label fits.
+  bottomBarCenter: { flex: 2, alignItems: 'center', minWidth: 0 },
   backLink: { fontFamily: font.bodyMedium, fontSize: fontSize.base, color: color.inkMuted },
 });
