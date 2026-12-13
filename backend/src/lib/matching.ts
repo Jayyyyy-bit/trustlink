@@ -44,11 +44,22 @@ export interface MatchResult {
   matchReason: string | null;
 }
 
-const normalize = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+/** Also drops accents, so "Paranaque" in an address matches the service area "Parañaque". */
+const normalize = (s: string) =>
+  s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+const REGION = 'metro manila';
 
 function findServiceArea(viewer: ViewerProfile, text: string): string | null {
   const haystack = normalize(text);
-  return viewer.serviceAreas.find((a) => normalize(a) && haystack.includes(normalize(a))) ?? null;
+  // "Manila" is one city, but its name is also inside the region's, which is on every address.
+  const withoutRegion = haystack.replaceAll(REGION, ' ');
+  return (
+    viewer.serviceAreas.find((a) => {
+      const area = normalize(a);
+      return area && (area === REGION ? haystack : withoutRegion).includes(area);
+    }) ?? null
+  );
 }
 
 /** Fallback capability pick: a listed capability sharing a 4+ letter word with the requirement text. */

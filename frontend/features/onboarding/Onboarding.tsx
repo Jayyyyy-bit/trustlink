@@ -49,8 +49,13 @@ export type {
 
 export default function Onboarding(props: OnboardingProps) {
   const continueRef = useRef<() => void>(() => {});
+  const { step } = props;
+  const currentStepRef = useRef(step);
+  currentStepRef.current = step;
+  // StepTransition renders the step just left once more as it slides away. That copy still
+  // holds the `reportContinue` from its own step, and must not take over the button.
   const reportContinue = (fn: () => void) => {
-    continueRef.current = fn;
+    if (step === currentStepRef.current) continueRef.current = fn;
   };
 
   if (props.step === 'ARRIVAL') {

@@ -133,6 +133,12 @@ export default function OnboardingRoute() {
       step="IDENTITY"
       initial={identity ?? undefined}
       onContinue={(draft) => {
+        // Went back and changed the base city: the old one was only a service area because
+        // the business was based there.
+        if (identity && operations && identity.city !== draft.city) {
+          const others = operations.serviceAreas.filter((a) => a !== identity.city && a !== draft.city);
+          setOperations({ ...operations, serviceAreas: [draft.city, ...others] });
+        }
         setIdentity(draft);
         setStep('OPERATIONS');
       }}
