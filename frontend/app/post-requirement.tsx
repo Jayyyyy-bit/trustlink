@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { space } from '../components/ui/tokens';
+import { Redirect, useRouter } from 'expo-router';
+import { color, layout, space } from '../components/ui/tokens';
 import { ErrorState } from '../components/ui/ErrorState';
+import { SkeletonBlock } from '../components/ui/Skeleton';
 import PostRequirement from '../features/post-requirement/PostRequirement';
 import type {
   RequirementDetailsDraft,
@@ -12,8 +13,9 @@ import type {
 import { mockPoster } from '../features/post-requirement/mock';
 import { USE_MOCK_DATA } from '../lib/api/flags';
 import { ApiError } from '../lib/api/client';
+import { getMe } from '../lib/api/me';
 import { createRequirement } from '../lib/api/requirements';
-import type { PostRequirementState, Requirement } from '../lib/types';
+import type { Business, PostRequirementState, Requirement } from '../lib/types';
 
 export default function PostRequirementRoute() {
   const router = useRouter();
@@ -23,12 +25,52 @@ export default function PostRequirementRoute() {
   const [closing, setClosing] = useState<RequirementClosingDraft | null>(null);
   const [publishError, setPublishError] = useState<string | null>(null);
   const publishing = useRef(false);
+  // Undefined while loading, null when the account hasn't finished onboarding.
+  const [poster, setPoster] = useState<Business | null | undefined>(USE_MOCK_DATA ? mockPoster : undefined);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const loadPoster = useCallback(async () => {
+    if (USE_MOCK_DATA) return;
+    setLoadError(null);
+    try {
+      setPoster((await getMe()).business);
+    } catch (err) {
+      setLoadError(err instanceof ApiError ? err.message : 'Could not load your business.');
+    }
+  }, []);
+
+  useEffect(() => {
+    loadPoster();
+  }, [loadPoster]);
+
+  if (loadError) {
+    return (
+      <View style={{ flex: 1, backgroundColor: color.canvas, padding: space.lg }}>
+        <ErrorState message={loadError} onRetry={loadPoster} />
+      </View>
+    );
+  }
+
+  if (poster === undefined) {
+    return (
+      <View style={{ flex: 1, backgroundColor: color.canvas, alignItems: 'center', padding: layout.screenPadding }}>
+        <View style={{ width: '100%', maxWidth: layout.maxWidth, gap: space.lg, paddingTop: space.xxxl }}>
+          <SkeletonBlock width="60%" height={space.xxxl} />
+          <SkeletonBlock width="100%" height={space.section} />
+          <SkeletonBlock width="100%" height={layout.minTouchTarget} />
+          <SkeletonBlock width="100%" height={layout.minTouchTarget} />
+        </View>
+      </View>
+    );
+  }
+
+  if (poster === null) return <Redirect href="/onboarding" />;
 
   if (step === 'DELIVERY' && details) {
     return (
       <PostRequirement
         state="DELIVERY"
-        poster={mockPoster}
+        poster={poster}
         details={details}
         initial={delivery ?? undefined}
         onContinue={(draft) => {
@@ -44,7 +86,7 @@ export default function PostRequirementRoute() {
     return (
       <PostRequirement
         state="CLOSING"
-        poster={mockPoster}
+        poster={poster}
         details={details}
         delivery={delivery}
         initial={closing ?? undefined}
@@ -62,7 +104,7 @@ export default function PostRequirementRoute() {
       <View style={{ flex: 1 }}>
         <PostRequirement
           state="REVIEW"
-          poster={mockPoster}
+          poster={poster}
           details={details}
           delivery={delivery}
           closing={closing}
@@ -87,7 +129,7 @@ export default function PostRequirementRoute() {
               const requirement: Requirement = {
                 id: 'req-new',
                 ref: 'RQ-2026-0001',
-                buyerId: mockPoster.id,
+                buyerId: poster.id,
                 status: 'OPEN',
                 category: input.category,
                 title: input.title,
@@ -152,7 +194,7 @@ export default function PostRequirementRoute() {
   return (
     <PostRequirement
       state="DETAILS"
-      poster={mockPoster}
+      poster={poster}
       initial={details ?? undefined}
       onContinue={(draft) => {
         setDetails(draft);
