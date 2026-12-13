@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { space } from '../components/ui/tokens';
 import { ErrorState } from '../components/ui/ErrorState';
 import Onboarding from '../features/onboarding/Onboarding';
 import type { IdentityDraft, OperationsDraft, DocumentsDraft } from '../features/onboarding/Onboarding';
+import { checkSession } from '../features/auth/useSessionGuard';
 import { USE_MOCK_DATA } from '../lib/api/flags';
 import { ApiError } from '../lib/api/client';
 import { createBusiness } from '../lib/api/businesses';
@@ -19,6 +20,13 @@ export default function OnboardingRoute() {
   const [business, setBusiness] = useState<Business | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const submitting = useRef(false);
+
+  // Nothing talks to the backend until the last step, so check on the way: a session that
+  // ends mid-form should send the user to log in now, not when they submit. The first step
+  // is already covered by the root layout's check when the screen opens.
+  useEffect(() => {
+    if (step !== 'IDENTITY') checkSession();
+  }, [step]);
 
   if (step === 'OPERATIONS' && identity) {
     return (

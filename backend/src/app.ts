@@ -3,6 +3,7 @@
 
 import cors from 'cors';
 import express, { type Express } from 'express';
+import { corsOptions } from './lib/session-transport';
 import { authRouter } from './routes/auth';
 import { businessesRouter } from './routes/businesses';
 import { meRouter } from './routes/me';
@@ -11,9 +12,9 @@ import { quotationsRouter } from './routes/quotations';
 
 export function createApp(): Express {
   const app = express();
-  // The frontend (Expo web) runs on its own origin in dev and calls this API directly —
-  // no cookies are involved (auth is a Bearer token), so a permissive origin is safe here.
-  app.use(cors());
+  // The frontend (Expo web) runs on its own origin and calls this API directly. Its refresh
+  // token is a cookie, so only known origins are allowed (see src/lib/session-transport.ts).
+  app.use(cors(corsOptions));
   app.use(express.json());
   app.use('/auth', authRouter);
   // Every route mounted below applies `authenticate` (and, where noted, `requireVerifiedBusiness`)

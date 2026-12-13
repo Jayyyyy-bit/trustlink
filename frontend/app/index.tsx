@@ -15,7 +15,7 @@ function parseAuthMode(raw: string | string[] | undefined): AuthMode | null {
 
 export default function Index() {
   const router = useRouter();
-  const { auth } = useLocalSearchParams<{ auth?: string | string[] }>();
+  const { auth, session } = useLocalSearchParams<{ auth?: string | string[]; session?: string }>();
   const authMode = parseAuthMode(auth);
 
   return (
@@ -45,7 +45,12 @@ export default function Index() {
         SEALED
       </Text>
 
-      <AuthModal visible={authMode !== null} initialMode={authMode ?? 'LOGIN'} onClose={() => router.replace('/')} />
+      <AuthModal
+        visible={authMode !== null}
+        initialMode={authMode ?? 'LOGIN'}
+        sessionEnded={session === 'ended'}
+        onClose={() => router.replace('/')}
+      />
     </View>
   );
 }

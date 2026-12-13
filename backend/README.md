@@ -63,12 +63,19 @@ module, and none should be added anywhere else in the codebase.
 `src/routes/auth.ts`, mounted at `/auth`:
 
 - `POST /auth/signup` — `{ email, password }`. Creates a bare account with no
-  business attached (effectively `UNVERIFIED`). Does not log in.
+  business attached (effectively `UNVERIFIED`) and logs it in: returns
+  `{ id, email, businessStatus, accessToken, refreshToken, expiresIn }`.
 - `POST /auth/login` — `{ email, password }`. Returns `{ accessToken, refreshToken,
   expiresIn }`.
 - `POST /auth/refresh` — `{ refreshToken }`. Returns a new `{ accessToken,
   expiresIn }`.
 - `POST /auth/logout` — `{ refreshToken }`. Revokes that refresh token.
+
+**Web clients** send `X-TrustLink-Client: web` and never see the refresh token: signup and
+login set it as an httpOnly cookie (`trustlink_refresh`, path `/auth`) and leave it out of
+the response body, and refresh and logout read it from that cookie. Refresh returns 401
+when there is no cookie. See `src/lib/session-transport.ts`, and `CORS_ORIGINS` and
+`COOKIE_SAMESITE` in `.env.example` for deployment.
 
 Passwords are hashed with bcrypt (`src/lib/passwords.ts`) — the plain password is
 never stored. Access tokens are JWTs valid for 15 minutes. Refresh tokens are

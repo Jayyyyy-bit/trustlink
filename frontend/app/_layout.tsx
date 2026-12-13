@@ -11,6 +11,7 @@ import {
 } from '@expo-google-fonts/dm-sans';
 import { DMMono_400Regular, DMMono_500Medium } from '@expo-google-fonts/dm-mono';
 import AppHeader from '../components/ui/AppHeader';
+import { useSessionGuard } from '../features/auth/useSessionGuard';
 import { mockViewer, mockAlerts } from '../features/home-feed/mock';
 
 SplashScreen.preventAutoHideAsync();
@@ -31,6 +32,7 @@ export default function RootLayout() {
     DMMono_500Medium,
   });
   const pathname = usePathname();
+  useSessionGuard(pathname, loaded || error !== null);
 
   useEffect(() => {
     if (loaded || error) SplashScreen.hideAsync();

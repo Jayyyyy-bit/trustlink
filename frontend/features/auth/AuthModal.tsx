@@ -10,16 +10,18 @@
 // (email + password) — the design's business-name/mobile signup fields and social/"help me
 // sign up" buttons have no backing endpoint, so they're cut rather than left as dead ends.
 //
-// Login calls POST /auth/login, stores the returned tokens, and routes to /home. Signup
-// calls POST /auth/signup (no tokens back — signup only ever creates a bare UNVERIFIED
-// account, see backend/src/routes/auth.ts) and routes to /onboarding.
+// Login calls POST /auth/login, stores the returned tokens, and routes to /home — or to
+// /onboarding if the account never finished it (no business yet). Signup
+// calls POST /auth/signup, which creates a bare UNVERIFIED account and returns tokens the
+// same way; they're stored before routing to /onboarding, whose submit is authenticated.
 
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Animated, { Easing, useSharedValue, useAnimatedStyle, withDelay, withTiming } from 'react-native-reanimated';
 import { color, font, fontSize, lineHeight, letterSpacing, radius, space, layout } from '../../components/ui/tokens';
-import { apiFetch, ApiError, storeTokens } from '../../lib/api/client';
+import { apiFetch, ApiError, storeTokens, type AuthTokens } from '../../lib/api/client';
+import { getMe } from '../../lib/api/me';
 import type { AuthMode } from '../../lib/types';
 
 const CARD_MAX_WIDTH = 440;
@@ -28,10 +30,12 @@ const ENTRANCE_EASING = Easing.bezier(0.32, 0.72, 0, 1);
 export interface AuthModalProps {
   visible: boolean;
   initialMode: AuthMode;
+  /** The user was sent here because their session is gone — says so on the login card. */
+  sessionEnded?: boolean;
   onClose: () => void;
 }
 
-export default function AuthModal({ visible, initialMode, onClose }: AuthModalProps) {
+export default function AuthModal({ visible, initialMode, sessionEnded = false, onClose }: AuthModalProps) {
   const router = useRouter();
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState('');
@@ -98,20 +102,22 @@ export default function AuthModal({ visible, initialMode, onClose }: AuthModalPr
     setLoading(true);
     try {
       if (isLogin) {
-        const data = await apiFetch<{ accessToken: string; refreshToken: string; expiresIn: number }>('/auth/login', {
+        const data = await apiFetch<AuthTokens>('/auth/login', {
           method: 'POST',
           body: { email: trimmedEmail, password },
           skipAuth: true,
         });
-        await storeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+        await storeTokens(data);
+        const needsOnboarding = await getMe().then((me) => me.business === null, () => false);
         onClose();
-        router.replace('/home');
+        router.replace(needsOnboarding ? '/onboarding' : '/home');
       } else {
-        await apiFetch('/auth/signup', {
+        const data = await apiFetch<AuthTokens>('/auth/signup', {
           method: 'POST',
           body: { email: trimmedEmail, password },
           skipAuth: true,
         });
+        await storeTokens(data);
         onClose();
         router.replace('/onboarding');
       }
@@ -141,7 +147,9 @@ export default function AuthModal({ visible, initialMode, onClose }: AuthModalPr
               <Text style={styles.title}>{isLogin ? 'Welcome back.' : 'Get your credential.'}</Text>
               <Text style={styles.subtitle}>
                 {isLogin
-                  ? 'Log in to see your credential and who has been checking it.'
+                  ? sessionEnded
+                    ? "You're not logged in anymore. Log in again to continue."
+                    : 'Log in to see your credential and who has been checking it.'
                   : 'Free to start. All we need is your email and a password.'}
               </Text>
             </View>
