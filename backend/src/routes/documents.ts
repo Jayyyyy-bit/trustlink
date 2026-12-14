@@ -2,7 +2,8 @@
 // Verification documents, uploaded from onboarding's last step. Mounted at
 // /businesses/documents (before businessesRouter, so "documents" is never read as an :id).
 //
-// These are seen only by the verifying team. This file never sends file content to anyone,
+// These are seen only by the verifying team. This file never sends file content to anyone
+// (admins read them through routes/admin.ts, while a business is pending),
 // the owner included: the list below is metadata only, and nothing else in the backend
 // reads the table except POST /businesses, which attaches the rows to the new business.
 //

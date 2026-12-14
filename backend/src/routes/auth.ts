@@ -21,6 +21,7 @@ interface AccountRow {
   id: string;
   email: string;
   password_hash: string;
+  is_admin: boolean;
 }
 
 interface RefreshTokenRow {
@@ -120,7 +121,7 @@ authRouter.post('/login', async (req, res) => {
   const normalizedEmail = email.trim().toLowerCase();
 
   const { rows } = await pool.query<AccountRow>(
-    'SELECT id, email, password_hash FROM accounts WHERE email = $1',
+    'SELECT id, email, password_hash, is_admin FROM accounts WHERE email = $1',
     [normalizedEmail],
   );
   const account = rows[0];
@@ -131,11 +132,59 @@ authRouter.post('/login', async (req, res) => {
   }
 
   const passwordMatches = await verifyPassword(password, account.password_hash);
-  if (!passwordMatches) {
+  // Admins sign in at /auth/admin/login, never here. Same answer as a wrong password, so this
+  // form can't be used to find out which emails are admins.
+  if (!passwordMatches || account.is_admin) {
     res.status(401).json({ error: 'Invalid email or password' });
     return;
   }
 
+  res.json(deliverSession(req, res, await startSession(pool, account.id)));
+});
+
+// Failed admin sign-ins per email, so the admin login can't be ground through. In memory, so it
+// resets on restart and is per server instance; fine for one process, replace with a shared
+// store if the API is ever scaled out.
+const ADMIN_MAX_FAILURES = 10;
+const ADMIN_FAILURE_WINDOW_MS = 15 * 60 * 1000;
+const adminFailures = new Map<string, number[]>();
+
+function recentAdminFailures(email: string): number[] {
+  const cutoff = Date.now() - ADMIN_FAILURE_WINDOW_MS;
+  const recent = (adminFailures.get(email) ?? []).filter((t) => t > cutoff);
+  adminFailures.set(email, recent);
+  return recent;
+}
+
+// POST /auth/admin/login — the admin area's own sign-in. Only accounts with the admin role get a
+// session here; a business account's correct password is refused exactly like a wrong one.
+authRouter.post('/admin/login', async (req, res) => {
+  const { email, password } = req.body as { email?: unknown; password?: unknown };
+  if (typeof email !== 'string' || typeof password !== 'string') {
+    res.status(400).json({ error: 'Email and password are required' });
+    return;
+  }
+  const normalizedEmail = email.trim().toLowerCase();
+
+  if (recentAdminFailures(normalizedEmail).length >= ADMIN_MAX_FAILURES) {
+    res.status(429).json({ error: 'Too many failed attempts. Try again in a few minutes.' });
+    return;
+  }
+
+  const { rows } = await pool.query<AccountRow>(
+    'SELECT id, email, password_hash, is_admin FROM accounts WHERE email = $1',
+    [normalizedEmail],
+  );
+  const account = rows[0];
+  // Check the password even when there is no such account or it isn't an admin, so the response
+  // time doesn't give that away.
+  const ok = account ? await verifyPassword(password, account.password_hash) : false;
+  if (!account || !ok || !account.is_admin) {
+    adminFailures.set(normalizedEmail, [...recentAdminFailures(normalizedEmail), Date.now()]);
+    res.status(401).json({ error: 'Invalid email or password' });
+    return;
+  }
+  adminFailures.delete(normalizedEmail);
   res.json(deliverSession(req, res, await startSession(pool, account.id)));
 });
 

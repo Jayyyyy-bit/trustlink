@@ -12,6 +12,7 @@ import type { PoolClient } from 'pg';
 import { pool } from '../db/pool';
 import { appendLedgerEntry, computeLedgerHash, type JsonValue } from '../lib/ledger';
 import type { Attachment, IntegrityResult } from '../types';
+import { releaseJobStatus, safeErrorMessage } from '../lib/system-status';
 
 /** Same construction as ledger.ts's LEDGER_APPEND_LOCK_KEY, with its own namespaced
  *  string so it can never collide with that (or any other) advisory lock in this
@@ -178,9 +179,22 @@ export async function runReleaseSweep(): Promise<void> {
 /** Starts the schedule. Call once, from server.ts — never from app.ts, so building the
  *  Express app (e.g. under test) never starts a background timer. */
 export function startReleaseJob(): void {
+  releaseJobStatus.started = true;
   cron.schedule('*/30 * * * * *', () => {
-    runReleaseSweep().catch((err) => {
-      console.error('[release-job] sweep failed', err);
-    });
+    const began = Date.now();
+    releaseJobStatus.running = true;
+    runReleaseSweep()
+      .then(() => {
+        releaseJobStatus.lastError = null;
+      })
+      .catch((err) => {
+        releaseJobStatus.lastError = safeErrorMessage(err);
+        console.error('[release-job] sweep failed', err);
+      })
+      .finally(() => {
+        releaseJobStatus.running = false;
+        releaseJobStatus.lastRunAt = new Date();
+        releaseJobStatus.lastDurationMs = Date.now() - began;
+      });
   });
 }

@@ -244,3 +244,28 @@ export function apiUpload<T>(
 ): Promise<T> {
   return withSession((token) => uploadRequest<T>(path, body, contentType, token, onProgress, signal));
 }
+
+async function blobRequest(path: string, accessToken: string | null): Promise<Blob> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    headers: {
+      ...(IS_WEB ? { 'X-TrustLink-Client': 'web' } : {}),
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    },
+  });
+  if (!res.ok) {
+    let message = `Request failed with status ${res.status}`;
+    try {
+      const data = JSON.parse(await res.text());
+      if (data && typeof data.error === 'string') message = data.error;
+    } catch {
+      // Not JSON: keep the generic message.
+    }
+    throw new ApiError(res.status, message);
+  }
+  return res.blob();
+}
+
+/** GETs a binary response (a file) with the access token. */
+export function apiBlob(path: string): Promise<Blob> {
+  return withSession((token) => blobRequest(path, token));
+}
