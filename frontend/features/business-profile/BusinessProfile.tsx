@@ -286,11 +286,11 @@ const styles = StyleSheet.create({
   },
   mainCardWide: { flex: 2.4, minWidth: 0 },
 
-  headerBody: { padding: space.xl, gap: space.lg, marginTop: -46 },
+  headerBody: { padding: space.xl, gap: space.xxl, marginTop: -46 },
 
   headerRow: { flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap', gap: space.md },
-  nameSection: { flex: 1, minWidth: 240, gap: space.md },
+  nameSection: { flex: 1, minWidth: 240, gap: space.sm },
 
-  sidebar: { width: '100%', borderWidth: 1, borderColor: color.border, borderRadius: radius.xl, backgroundColor: color.surface, padding: space.xl, gap: space.lg },
+  sidebar: { width: '100%', borderWidth: 1, borderColor: color.border, borderRadius: radius.xl, backgroundColor: color.surface, padding: space.xl, gap: space.xxl },
   sidebarWide: { flex: 1, minWidth: layout.sideColumnMinWidth, maxWidth: 352 },
 });

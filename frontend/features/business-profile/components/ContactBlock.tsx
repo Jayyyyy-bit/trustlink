@@ -43,7 +43,7 @@ export function ContactBlock({
         )}
       </View>
       {!editing ? (
-        <View style={{ marginTop: space.md }}>
+        <View style={{ marginTop: space.xs }}>
           <Text style={styles.bodyTextSemi}>{business.contactPerson}</Text>
           <Text style={styles.mono}>{business.contactMobile}</Text>
           <Text style={sharedStyles.mutedSmall}>Shown to another business only after an award between you.</Text>

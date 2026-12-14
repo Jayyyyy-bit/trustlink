@@ -74,8 +74,8 @@ const styles = StyleSheet.create({
   meta: { fontFamily: font.body, fontSize: fontSize.sm, color: color.inkMuted },
   closes: { alignItems: 'flex-end', gap: space.xs },
   closesLabel: { fontFamily: font.mono, fontSize: fontSize.micro, color: color.inkFaint },
-  closesValue: { fontFamily: font.mono, fontSize: fontSize.sm, color: color.ink },
-  empty: { borderWidth: 1, borderColor: color.border, borderStyle: 'dashed', borderRadius: radius.lg, padding: space.lg, gap: space.xs },
+  closesValue: { fontFamily: font.monoMedium, fontSize: fontSize.sm, color: color.primary },
+  empty: { borderWidth: 1, borderColor: color.border, borderStyle: 'dashed', borderRadius: radius.sm, paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.xs },
   emptyTitle: { fontFamily: font.bodySemi, fontSize: fontSize.base, color: color.ink },
   emptyBody: { fontFamily: font.body, fontSize: fontSize.sm, lineHeight: lineHeight.sm, color: color.inkMuted },
 });

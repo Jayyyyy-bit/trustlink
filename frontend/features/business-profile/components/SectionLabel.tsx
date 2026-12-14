@@ -7,5 +7,5 @@ export function SectionLabel({ children }: { children: string }) {
 }
 
 const styles = StyleSheet.create({
-  sectionLabel: { fontFamily: font.mono, fontSize: fontSize.micro, letterSpacing: letterSpacing.label, textTransform: 'uppercase', color: color.inkFaint },
+  sectionLabel: { fontFamily: font.mono, fontSize: fontSize.micro, letterSpacing: letterSpacing.label, textTransform: 'uppercase', color: color.primary },
 });

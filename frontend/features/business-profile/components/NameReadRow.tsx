@@ -17,7 +17,7 @@ export function NameReadRow({
   const name = business.displayName ?? business.registeredName;
   const c = business.credibility;
   return (
-    <View style={{ gap: space.sm }}>
+    <View style={{ gap: space.xs }}>
       <View style={styles.nameRow}>
         <Text style={styles.displayName}>{name}</Text>
         {isOwner && (

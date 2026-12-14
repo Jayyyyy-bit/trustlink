@@ -9,7 +9,7 @@ export function OperateBlock({ serviceAreas, isOwner }: { serviceAreas: string[]
   return (
     <View style={sharedStyles.sideBlock}>
       <SectionLabel>{isOwner ? 'Where you operate' : 'Where they operate'}</SectionLabel>
-      <View style={[sharedStyles.chipsWrap, { marginTop: space.md }]}>
+      <View style={[sharedStyles.chipsWrap, { marginTop: space.xs }]}>
         {serviceAreas.map((a) => <StaticChip key={a} label={a} outline />)}
       </View>
       <Text style={sharedStyles.sideBody}>

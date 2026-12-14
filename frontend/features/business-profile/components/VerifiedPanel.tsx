@@ -23,8 +23,9 @@ export function VerifiedPanel({ credibility, isOwner }: { credibility: Credibili
   const tier = credibility.tier;
   const verified = credibility.status === 'VERIFIED';
   const failed = credibility.status === 'REJECTED' || credibility.status === 'EXPIRED';
-  // Navy means checked and in good standing; red is kept for a check that failed or lapsed.
-  const titleColor = verified ? color.primary : failed ? color.danger : color.ink;
+  // Navy means checked and in good standing, red a check that failed or lapsed; a check still in
+  // progress (or not started) stays neutral so it never looks verified.
+  const titleColor = failed ? color.danger : verified ? color.primary : color.ink;
   return (
     <View style={sharedStyles.sideBlock}>
       <View style={styles.verifiedHeaderRow}>
@@ -32,11 +33,11 @@ export function VerifiedPanel({ credibility, isOwner }: { credibility: Credibili
         <Pill label={businessStatusLabel(credibility.status)} tone={statusTone(credibility.status)} />
         <Text style={[styles.sideTitle, { color: titleColor }]}>{panelTitle(credibility.status)}</Text>
       </View>
-      <View style={{ gap: space.xs, marginTop: space.md }}>
+      <View style={{ gap: space.xs, marginTop: space.sm }}>
         <LabelValueRow
           label="Trust tier"
           value={tier === null ? 'Unrated' : `${tierLabel(tier)} of 3`}
-          valueColor={tier === null ? color.ink : color.primary}
+          valueColor={color.primary}
         />
         <View style={styles.tierBar} accessibilityLabel={tier === null ? 'No trust tier yet' : `Trust tier ${tier} of 3`}>
           {[1, 2, 3].map((n) => (

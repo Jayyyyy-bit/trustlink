@@ -47,14 +47,14 @@ export function BusinessDetailsBlock({
         )}
       </View>
       {!editing ? (
-        <View style={{ gap: space.sm, marginTop: space.md }}>
+        <View style={{ gap: space.xs, marginTop: space.xs }}>
           <LabelValueRow label="Registered name" value={business.registeredName} />
           <LabelValueRow
             label="Business type"
             value={businessTypeLabel(business.businessType)}
             accessory={<TypeInfoButton open={typeInfoOpen} onPress={() => setTypeInfoOpen((v) => !v)} />}
           />
-          {typeInfoOpen && <TypeInfoPanel type={business.businessType} />}
+          {typeInfoOpen && <TypeInfoPanel type={business.businessType} isOwner={isOwner} />}
           <LabelValueRow label="Industry" value={business.category} />
           <LabelValueRow label="Registered location" value={`${business.city}, ${business.province}`} />
         </View>

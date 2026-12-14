@@ -5,10 +5,10 @@ import { StyleSheet } from 'react-native';
 import { color, font, fontSize, lineHeight, radius, space } from '../../components/ui/tokens';
 
 export const sharedStyles = StyleSheet.create({
-  sideBlock: { gap: space.sm },
+  sideBlock: { gap: space.xs },
   sideBody: { marginTop: space.sm, fontFamily: font.body, fontSize: fontSize.sm, lineHeight: lineHeight.sm, color: color.inkMuted },
 
-  block: { gap: space.md },
+  block: { gap: space.sm },
   blockHeaderRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: space.md },
   chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   linkText: { fontFamily: font.bodyMedium, fontSize: fontSize.sm, color: color.primary },

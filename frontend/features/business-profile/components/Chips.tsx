@@ -13,7 +13,7 @@ function XGlyph() {
 export function StaticChip({ label, outline = false }: { label: string; outline?: boolean }) {
   return (
     <View style={[styles.staticChip, outline ? styles.staticChipOutline : null]}>
-      <Text style={styles.staticChipLabel}>{label}</Text>
+      <Text style={[styles.staticChipLabel, outline ? styles.staticChipLabelOutline : null]}>{label}</Text>
     </View>
   );
 }
@@ -21,7 +21,7 @@ export function StaticChip({ label, outline = false }: { label: string; outline?
 export function RemovableChip({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
     <View style={styles.removableChip}>
-      <Text style={styles.staticChipLabel}>{label}</Text>
+      <Text style={styles.removableChipLabel}>{label}</Text>
       <Pressable onPress={onRemove} hitSlop={8} style={styles.removableChipButton}>
         <XGlyph />
       </Pressable>
@@ -34,9 +34,11 @@ const styles = StyleSheet.create({
   toggleChipOn: { borderColor: color.primaryBorder, backgroundColor: color.primaryFaint },
   toggleChipLabel: { fontFamily: font.bodyMedium, fontSize: fontSize.sm, color: color.inkMuted },
   toggleChipLabelOn: { color: color.primary },
-  staticChip: { borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: color.surfaceSunken },
-  staticChipOutline: { backgroundColor: 'transparent', borderWidth: 1, borderColor: color.border },
-  staticChipLabel: { fontFamily: font.bodyMedium, fontSize: fontSize.sm, color: color.ink },
+  staticChip: { borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: color.primaryFaint },
+  staticChipOutline: { borderRadius: radius.sm, paddingHorizontal: space.sm, backgroundColor: 'transparent', borderWidth: 1, borderColor: color.primaryBorder },
+  staticChipLabel: { fontFamily: font.bodyMedium, fontSize: fontSize.sm, color: color.primary },
+  staticChipLabelOutline: { fontFamily: font.bodyMedium, color: color.primary },
+  removableChipLabel: { fontFamily: font.bodyMedium, fontSize: fontSize.sm, color: color.ink },
   removableChip: {
     flexDirection: 'row',
     alignItems: 'center',
