@@ -59,7 +59,7 @@ export function QuotationCard({
         <LabelValueRow label="Tier" value={tierLabel(respondent.credibility.tier)} />
       </View>
       <View style={styles.quotationFactRow}>
-        <LabelValueRow label="Requirements posted" value={String(respondent.credibility.requirementsPosted)} />
+        <LabelValueRow label="Requests posted" value={String(respondent.credibility.requirementsPosted)} />
         <LabelValueRow label="Quotations awarded" value={String(respondent.credibility.quotationsAwarded)} />
       </View>
 

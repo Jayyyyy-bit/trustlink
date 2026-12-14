@@ -259,7 +259,7 @@ function QuotationRow({
       )}
 
       <View style={styles.rowFooter}>
-        <ActionButton label="Open requirement" variant="outline" onPress={() => onOpenRequirement?.(requirement.id)} />
+        <ActionButton label="Open request" variant="outline" onPress={() => onOpenRequirement?.(requirement.id)} />
         {sealed && <ActionButton label="Withdraw" variant="danger" onPress={() => onWithdraw?.(quotation.id)} />}
         {canResubmit && <ActionButton label="Resubmit" variant="primary" onPress={() => onResubmit?.(requirement.id)} />}
       </View>
@@ -362,7 +362,7 @@ export default function MyQuotations(props: MyQuotationsProps) {
         <View style={{ marginTop: space.md, gap: space.xs }}>
           <Text style={styles.pageTitle}>My quotations</Text>
           <Text style={styles.pageSubtitle}>
-            {pluralUnit(quotations.length, 'quotation')} across every requirement you have priced.
+            {pluralUnit(quotations.length, 'quotation')} across every request you have priced.
           </Text>
         </View>
 

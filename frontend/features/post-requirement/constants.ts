@@ -22,9 +22,9 @@ export const CLOSING_PRESETS: { label: string; days: number }[] = [
 /** Matches RequirementDetail.tsx's OWNER_SEALED EditabilityList exactly. */
 export const LOCK_ITEMS = [
   { name: 'Scope and specifications', body: 'Respondents price against exactly what you posted — changing it after publish would invalidate quotations already sealed against it.' },
-  { name: 'Quantity', body: 'A different quantity is a different job. Post a new requirement instead of changing this one underneath respondents.' },
+  { name: 'Quantity', body: 'A different quantity is a different job. Post a new request instead of changing this one underneath respondents.' },
   { name: 'Indicative budget', body: 'Shown to every respondent before they price. Moving it after publish would be moving the target they already aimed at.' },
-  { name: 'Closing date and time', body: 'The only field that alerts the platform. It fires that event once, on publish, and cannot be moved afterward.' },
+  { name: 'Closing date and time', body: 'The only field that notifies the platform. It fires that event once, on publish, and cannot be moved afterward.' },
 ];
 
 export const STEP_ORDER: PostRequirementState[] = ['DETAILS', 'DELIVERY', 'CLOSING', 'REVIEW'];

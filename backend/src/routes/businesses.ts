@@ -228,6 +228,9 @@ businessesRouter.post('/', authenticate, async (req, res) => {
     );
     await client.query('DELETE FROM business_documents WHERE account_id = $1 AND business_id IS NULL', [req.accountId]);
 
+    // Nothing left to resume: the draft was only ever a way back into this form.
+    await client.query('DELETE FROM onboarding_drafts WHERE account_id = $1', [req.accountId]);
+
     await client.query('COMMIT');
 
     // After commit, best effort: onboarding never fails on an embedding-provider error.

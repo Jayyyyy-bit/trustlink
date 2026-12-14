@@ -7,7 +7,7 @@
 // Back: reversed. Both layers also cross-fade opacity alongside the slide (outgoing 1→0,
 // incoming 0→1) on the same ease-in-out timing, so the swap reads as one continuous motion
 // rather than a hard cut. Only the just-left step's most recent render is kept as a static,
-// non-interactive "outgoing" layer while it animates out — IdentityScreen, OperationsScreen,
+// non-interactive "outgoing" layer while it animates out — LocationScreen, BusinessScreen,
 // and DocumentsScreen all re-seed their local field state from the `initial`/route-held
 // draft, so a remounted outgoing snapshot still shows the just-submitted values, never a
 // blank form.

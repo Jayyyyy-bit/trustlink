@@ -23,7 +23,7 @@ export function ReceiptActions({
         {canWithdraw && <ActionButton label="Withdraw quotation" variant="danger" onPress={onWithdraw} />}
       </View>
       <Text style={styles.withdrawCaption}>
-        Withdrawing removes your quotation from this requirement. The record of it stays, and you may submit a new
+        Withdrawing removes your quotation from this request. The record of it stays, and you may submit a new
         price until closing.
       </Text>
     </View>

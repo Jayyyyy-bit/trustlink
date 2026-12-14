@@ -15,11 +15,11 @@ export function WideCloseoutCard({
   return (
     <View style={styles.wideCloseoutCard}>
       <View style={styles.wideCloseoutBody}>
-        <Text style={sharedStyles.bodyTextSemi}>{awarded ? 'This requirement is awarded' : 'No suitable quotation?'}</Text>
+        <Text style={sharedStyles.bodyTextSemi}>{awarded ? 'This request is awarded' : 'No suitable quotation?'}</Text>
         <Text style={[sharedStyles.mutedSmall, { marginTop: space.xs }]}>
           {awarded
-            ? 'All other respondents were notified that the requirement was awarded to another business.'
-            : 'Closing without award notifies every respondent and records the outcome on your public profile. The requirement cannot be reopened.'}
+            ? 'All other respondents were notified that the request was awarded to another business.'
+            : 'Closing without award notifies every respondent and records the outcome on your public profile. The request cannot be reopened.'}
         </Text>
       </View>
       {!awarded && <ActionButton label="Close without award" variant="danger" onPress={onCloseWithoutAward} />}

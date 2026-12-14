@@ -19,10 +19,10 @@ export function InteractionBlock({
       <SectionLabel>Interaction</SectionLabel>
       <Text style={sharedStyles.sideBody}>
         {isOwner
-          ? 'Another business can message you only after an award exists between you. Until then, everything happens through the requirement.'
+          ? 'Another business can message you only after an award exists between you. Until then, everything happens through the request.'
           : canMessage
             ? 'You have an award with this business, so direct messages are open.'
-            : 'Direct messaging opens once an award exists between the two of you. Until then, everything happens through the requirement.'}
+            : 'Direct messaging opens once an award exists between the two of you. Until then, everything happens through the request.'}
       </Text>
       {!isOwner && (
         <View style={{ marginTop: space.md }}>

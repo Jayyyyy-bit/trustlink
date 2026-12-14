@@ -11,8 +11,8 @@ export function CtaBanner({ onPostRequirement }: { onPostRequirement?: () => voi
         <Text style={styles.ctaSubtitle}>Reach verified businesses in your industry.</Text>
       </View>
       <View style={styles.ctaActions}>
-        <FeedButton label="Post a Requirement" variant="primary" onPress={onPostRequirement} />
-        <FeedButton label="Use Previous Requirement" variant="outline" onPress={() => {}} />
+        <FeedButton label="Post a Request" variant="primary" onPress={onPostRequirement} />
+        <FeedButton label="Use Previous Request" variant="outline" onPress={() => {}} />
       </View>
     </View>
   );

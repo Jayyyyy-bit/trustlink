@@ -31,7 +31,7 @@ export function BeforePublishCard({ draft, ack, onToggleAck }: { draft: Requirem
       <Pressable onPress={onToggleAck} style={styles.ackRow}>
         <View style={[styles.checkbox, ack ? styles.checkboxOn : null]}>{ack && <CheckGlyph />}</View>
         <Text style={styles.ackText}>
-          I understand that verified businesses in my category and service area will be alerted, that quotations stay sealed until{' '}
+          I understand that verified businesses in my category and service area will be notified, that quotations stay sealed until{' '}
           <Text style={styles.ackBold}>{formatDateTime(draft.closingAt)}</Text>, and that scope and specifications, quantity, indicative
           budget, and the closing date and time cannot be changed once I publish.
         </Text>

@@ -1,6 +1,6 @@
 // features/onboarding/Onboarding.tsx
 // One component, four states from OnboardingStep — same discriminated-union pattern as
-// QuotationSubmission.tsx. IDENTITY / OPERATIONS / DOCUMENTS collect a business profile
+// QuotationSubmission.tsx. LOCATION / BUSINESS / CREDENTIALS collect a business profile
 // draft across three steps behind a shared shell: a header bar with the Trustlink mark and
 // a three-segment progress indicator, a single centered form column (fields pair up at wide
 // widths, stack on phone), and a fixed bottom bar carrying Back/Continue. Step changes slide
@@ -9,30 +9,30 @@
 // shaped like the sealed quotation receipt: what was submitted, what happens next, and the
 // way in.
 //
-// Rebuilt from docs/design/Trustlink Onboarding.dc.html, restructured to spec: city and
-// province move into IDENTITY (they describe the business, not its operations), the
-// welcome screen is cut, and ARRIVAL only ever renders PENDING VERIFICATION — OnboardingStep
+// Rebuilt from docs/design/Trustlink Onboarding.dc.html, restructured to spec. The steps are,
+// in order: where you operate (intent, base city, service areas, map), your business (name,
+// type, industry, capabilities, contact), and credentials (documents). The welcome screen is cut, and ARRIVAL only ever renders PENDING VERIFICATION — OnboardingStep
 // has no rejected / incomplete / correction variant, so this component doesn't invent one.
 // Route (app/onboarding.tsx) owns the step machine and assembles the final `Business` from
 // the collected drafts, the same way app/submit-quotation.tsx assembles `Quotation` from
 // `QuotationDraftInput` on submit.
 
 import { useRef, type ReactNode } from 'react';
-import { View, ScrollView, StyleSheet } from 'react-native';
-import { color, layout, space } from '../../components/ui/tokens';
+import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { color, font, fontSize, layout, space } from '../../components/ui/tokens';
 import { BrandMark } from './components/BrandMark';
 import { BottomBar } from './components/BottomBar';
 import { StepTransition } from './components/StepTransition';
-import { IdentityScreen } from './components/IdentityScreen';
-import { OperationsScreen } from './components/OperationsScreen';
+import { LocationScreen } from './components/LocationScreen';
+import { BusinessScreen } from './components/BusinessScreen';
 import { DocumentsScreen } from './components/DocumentsScreen';
 import { ArrivalScreen } from './components/ArrivalScreen';
 import { FORM_CONTENT_MAX_WIDTH } from './format';
 import type { OnboardingProps } from './types';
 
 export type {
-  IdentityDraft,
-  OperationsDraft,
+  LocationDraft,
+  BusinessDraft,
   DocumentsDraft,
   OnboardingProps,
 } from './types';
@@ -64,19 +64,19 @@ export default function Onboarding(props: OnboardingProps) {
 
   let content: ReactNode;
   switch (props.step) {
-    case 'IDENTITY':
-      content = <IdentityScreen {...props} reportContinue={reportContinue} />;
+    case 'LOCATION':
+      content = <LocationScreen {...props} reportContinue={reportContinue} />;
       break;
-    case 'OPERATIONS':
-      content = <OperationsScreen {...props} reportContinue={reportContinue} />;
+    case 'BUSINESS':
+      content = <BusinessScreen {...props} reportContinue={reportContinue} />;
       break;
-    case 'DOCUMENTS':
+    case 'CREDENTIALS':
       content = <DocumentsScreen {...props} reportContinue={reportContinue} />;
       break;
   }
 
   const onBack = 'onBack' in props ? props.onBack : undefined;
-  const continueLabel = props.step === 'DOCUMENTS' ? 'Submit for verification' : 'Continue';
+  const continueLabel = props.step === 'CREDENTIALS' ? 'Submit for verification' : 'Continue';
 
   return (
     <View style={styles.root}>
@@ -89,6 +89,12 @@ export default function Onboarding(props: OnboardingProps) {
           <StepTransition step={props.step}>{content}</StepTransition>
         </View>
       </ScrollView>
+
+      {props.notice && (
+        <View style={styles.notice} accessibilityRole="alert">
+          <Text style={styles.noticeText}>{props.notice}</Text>
+        </View>
+      )}
 
       <BottomBar step={props.step} onBack={onBack} onContinue={() => continueRef.current()} continueLabel={continueLabel} />
     </View>
@@ -112,6 +118,9 @@ const styles = StyleSheet.create({
   /* scrollable form — capped narrower than the header/bottom bars so paired fields read
    * comfortably instead of stretching edge to edge. Generous paddingTop so the heading
    * doesn't sit flush against the header bar. */
+  notice: { width: '100%', alignItems: 'center', paddingHorizontal: layout.screenPadding, paddingVertical: space.sm, backgroundColor: color.surfaceSunken, borderTopWidth: 1, borderTopColor: color.border },
+  noticeText: { fontFamily: font.body, fontSize: fontSize.sm, color: color.inkMuted },
+
   shellScroll: { flex: 1 },
   shellScrollContent: { alignItems: 'center' },
   shellInner: {

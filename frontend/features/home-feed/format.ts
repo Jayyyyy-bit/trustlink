@@ -94,8 +94,8 @@ export function tierLabel(tier: TrustTier | null): string {
 export function tierProgressionLine(tier: TrustTier | null): string | null {
   switch (tier) {
     case null: return 'Complete verification to start earning trust tiers.';
-    case 1: return 'Reach Tier 2 by completing your BIR registration and 5 awarded requirements.';
-    case 2: return "Reach Tier 3 by adding your Mayor's permit and completing 10 awarded requirements.";
+    case 1: return 'Reach Tier 2 by completing your BIR registration and 5 awarded requests.';
+    case 2: return "Reach Tier 3 by adding your Mayor's permit and completing 10 awarded requests.";
     case 3: return null;
   }
 }
@@ -104,7 +104,7 @@ export type Signal = { label: string; hint: string; urgent: boolean } | null;
 
 export function computeSignal(requirement: Requirement, hoursLeft: number, closed: boolean, matched: boolean, now: number): Signal {
   if (!closed && hoursLeft < 24) {
-    return { label: 'Closing soon', hint: 'This requirement closes in under 24 hours.', urgent: true };
+    return { label: 'Closing soon', hint: 'This request closes in under 24 hours.', urgent: true };
   }
   const publishedMsAgo = requirement.publishedAt ? now - new Date(requirement.publishedAt).getTime() : Infinity;
   if (publishedMsAgo < 24 * 3600_000) {

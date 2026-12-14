@@ -46,8 +46,8 @@ export default function RootLayout() {
       {!isPreLoginRoute(pathname) && (
         <AppHeader
           viewer={USE_MOCK_DATA ? mockViewer : business}
-          // No alerts endpoint yet, so there's no real count to show.
-          alertCount={USE_MOCK_DATA ? mockAlerts.filter((a) => !a.read).length : 0}
+          // No notifications endpoint yet, so there's no real count to show.
+          notificationCount={USE_MOCK_DATA ? mockAlerts.filter((a) => !a.read).length : 0}
         />
       )}
       <View style={{ flex: 1 }}>

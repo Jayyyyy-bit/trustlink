@@ -91,11 +91,11 @@ export function scoreRequirement(viewer: ViewerProfile | null, input: MatchInput
     match = Math.min(1, Math.max(0, 1 - input.distance));
     const nearSimilarity = input.nearestCapabilityDistance === null ? 0 : 1 - input.nearestCapabilityDistance;
     capability = nearSimilarity >= MIN_CAPABILITY_SIMILARITY ? input.nearestCapability : null;
-    capabilityPhrase = 'is the closest fit to this requirement’s scope';
+    capabilityPhrase = 'is the closest fit to this request’s scope';
   } else {
     match = (categoryMatch ? FALLBACK_CATEGORY_MATCH : 0) + (area ? FALLBACK_AREA_MATCH : 0);
     capability = findCapabilityByWords(viewer, input);
-    capabilityPhrase = 'is named in this requirement';
+    capabilityPhrase = 'is named in this request';
   }
 
   const parts: string[] = [];

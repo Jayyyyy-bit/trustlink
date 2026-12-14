@@ -1,5 +1,5 @@
 // features/onboarding/components/Pill.tsx
-// Generic label/active/onPress pill — used directly for business type. OperationsScreen
+// Generic label/active/onPress pill — used directly for business type. BusinessScreen
 // renders the same visual (plus a check glyph and a blocked state) inline rather than
 // through this component, so its pill/pillActive/pillLabel/pillLabelActive styles are
 // duplicated there rather than shared from here.

@@ -122,11 +122,11 @@ quotationsRouter.post('/', authenticate, requireVerifiedBusiness, async (req, re
   );
   const requirement = requirementRows[0];
   if (!requirement) {
-    res.status(404).json({ error: 'Requirement not found' });
+    res.status(404).json({ error: 'Request not found' });
     return;
   }
   if (requirement.status !== 'OPEN' || requirement.closing_at.getTime() <= Date.now()) {
-    res.status(409).json({ error: 'Requirement is closed' });
+    res.status(409).json({ error: 'Request is closed' });
     return;
   }
 

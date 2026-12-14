@@ -8,7 +8,14 @@ import { HomeFeedSkeleton } from '../features/home-feed/HomeFeedSkeleton';
 import type { FeedBuyer } from '../features/home-feed/types';
 import { ApiError } from '../lib/api/client';
 import { getMe } from '../lib/api/me';
-import { listMyRequirements, listRecentlyClosed, listRequirements } from '../lib/api/requirements';
+import {
+  listMyRequirements,
+  listRecentlyClosed,
+  listRequirements,
+  listSavedRequirements,
+  saveRequirement,
+  unsaveRequirement,
+} from '../lib/api/requirements';
 import { getBusiness } from '../lib/api/businesses';
 import type { Business, BusinessId, Requirement } from '../lib/types';
 
@@ -18,6 +25,7 @@ interface HomeData {
   requirements: Requirement[];
   myRequirements: Requirement[];
   recentlyClosed: Requirement[];
+  savedIds: Set<string>;
   requirementBuyers: Record<BusinessId, FeedBuyer>;
 }
 
@@ -29,11 +37,12 @@ export default function HomeRoute() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [me, requirements, myRequirements, recentlyClosed] = await Promise.all([
+      const [me, requirements, myRequirements, recentlyClosed, saved] = await Promise.all([
         getMe(),
         listRequirements(),
         listMyRequirements(),
         listRecentlyClosed(),
+        listSavedRequirements(),
       ]);
       const buyerIds = Array.from(new Set([...requirements, ...recentlyClosed].map((r) => r.buyerId)));
       const buyers = await Promise.all(buyerIds.map((id) => getBusiness(id)));
@@ -42,6 +51,7 @@ export default function HomeRoute() {
         requirements,
         myRequirements,
         recentlyClosed,
+        savedIds: new Set(saved.map((r) => r.id)),
         requirementBuyers: Object.fromEntries(buyers.map((b) => [b.id, b])),
       });
     } catch (err) {
@@ -75,7 +85,30 @@ export default function HomeRoute() {
 
   if (!data.viewer) return <Redirect href="/onboarding" />;
 
-  const refToByRequirementId = new Map(data.requirements.map((r) => [r.id, r.ref]));
+  // Every list on this screen can be opened, not only the feed.
+  const refToByRequirementId = new Map(
+    [...data.requirements, ...data.myRequirements, ...data.recentlyClosed].map((r) => [r.id, r.ref]),
+  );
+
+  const toggleSave = async (requirementId: string, save: boolean) => {
+    const ref = refToByRequirementId.get(requirementId);
+    if (!ref) return;
+    const setSaved = (on: boolean) =>
+      setData((prev) => {
+        if (!prev) return prev;
+        const savedIds = new Set(prev.savedIds);
+        if (on) savedIds.add(requirementId);
+        else savedIds.delete(requirementId);
+        return { ...prev, savedIds };
+      });
+    // Show the change straight away; undo it if the server refuses.
+    setSaved(save);
+    try {
+      await (save ? saveRequirement(ref) : unsaveRequirement(ref));
+    } catch {
+      setSaved(!save);
+    }
+  };
 
   return (
     <HomeFeed
@@ -88,6 +121,9 @@ export default function HomeRoute() {
       // awarded yet either, so "no conversations" is the true state.
       messageThreads={[]}
       messagesByThread={{}}
+      savedIds={data.savedIds}
+      onToggleSave={toggleSave}
+      onManageRequirements={() => router.push('/requirements')}
       onPostRequirement={() => router.push('/post-requirement')}
       onSelectRequirement={(requirementId) => {
         const ref = refToByRequirementId.get(requirementId);

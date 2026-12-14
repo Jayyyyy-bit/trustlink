@@ -7,7 +7,7 @@ export function HowMatchingWorksCard() {
     <View style={styles.statsCard}>
       <Text style={styles.microLabel}>How matching works</Text>
       <Text style={styles.howMatchingBody}>
-        Trustlink compares each new requirement against your category, service area, and the capabilities listed on
+        Trustlink compares each new request against your category, service area, and the capabilities listed on
         your profile. Matched opportunities carry a blue edge and a written reason.
       </Text>
       <Pressable onPress={() => {}} style={{ marginTop: space.md }}>

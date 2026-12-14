@@ -14,7 +14,7 @@ export function OperateBlock({ serviceAreas, isOwner }: { serviceAreas: string[]
       </View>
       <Text style={sharedStyles.sideBody}>
         {isOwner
-          ? 'Where you accept delivery and site work. Requirements here are recommended to you.'
+          ? 'Where you accept delivery and site work. Requests here are recommended to you.'
           : 'Where this business accepts delivery and site work.'}
       </Text>
     </View>

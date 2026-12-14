@@ -60,7 +60,7 @@ export function WideQuotationCard({
             </View>
           </View>
           <Text style={sharedStyles.mutedSmall}>
-            {respondent.credibility.requirementsPosted} requirements posted · {respondent.credibility.quotationsAwarded} awarded on Trustlink
+            {respondent.credibility.requirementsPosted} requests posted · {respondent.credibility.quotationsAwarded} awarded on Trustlink
           </Text>
         </View>
         <View style={styles.wideQuoteHeaderTags}>

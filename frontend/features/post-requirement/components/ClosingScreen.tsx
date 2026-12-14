@@ -43,14 +43,14 @@ export function ClosingScreen({ initial, onContinue, reportContinue }: ClosingPr
   const leadColor = closingInPast ? color.danger : urgent ? color.danger : color.ink;
 
   let leadNote = 'Pick a closing date to see how much time businesses will have to quote.';
-  if (closeDate && urgent) leadNote = 'Under two days to quote. Most requirements give businesses at least three.';
+  if (closeDate && urgent) leadNote = 'Under two days to quote. Most requests give businesses at least three.';
   else if (closeDate) leadNote = `Businesses will have ${duration} to prepare a quotation.`;
 
   return (
     <View style={styles.stepContent}>
       <ScreenTitle
         title="Set your quotation closing time"
-        subtitle="Once the requirement closes, no new quotations can be submitted and sealed quotations are released simultaneously."
+        subtitle="Once the request closes, no new quotations can be submitted and sealed quotations are released simultaneously."
       />
       {attempted && missing.length > 0 && <SummaryBanner message={`Still needed before you continue: ${listOut(missing)}.`} />}
       {attempted && closingInPast && <SummaryBanner message="This closes in the past — pick a later date and time." />}

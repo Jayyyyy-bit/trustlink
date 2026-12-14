@@ -213,7 +213,7 @@ export type RequirementDetailState =
 
 export type QuotationSubmissionState = 'FORM' | 'SEALED_RECEIPT';
 
-export type OnboardingStep = 'IDENTITY' | 'OPERATIONS' | 'DOCUMENTS' | 'ARRIVAL';
+export type OnboardingStep = 'LOCATION' | 'BUSINESS' | 'CREDENTIALS' | 'ARRIVAL';
 
 export type PostRequirementState = 'DETAILS' | 'DELIVERY' | 'CLOSING' | 'REVIEW';
 

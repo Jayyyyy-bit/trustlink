@@ -1,6 +1,6 @@
 // features/onboarding/sharedStyles.ts
 // A handful of field-typography primitives genuinely shared by 3+ of the step components
-// (IdentityScreen, OperationsScreen, DocumentUploadRow) — kept here instead of duplicated.
+// (LocationScreen, BusinessScreen, DocumentUploadRow) — kept here instead of duplicated.
 
 import { StyleSheet } from 'react-native';
 import { font, fontSize, lineHeight, color } from '../../components/ui/tokens';

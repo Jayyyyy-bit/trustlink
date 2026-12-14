@@ -36,7 +36,7 @@ export function CapsAreasEdit({
   return (
     <View style={sharedStyles.block}>
       <Text style={styles.editHint}>
-        Capabilities and service areas decide which requirements Trustlink matches and recommends to you.
+        Capabilities and service areas decide which requests Trustlink matches and recommends to you.
       </Text>
 
       <FieldLabel>Capabilities</FieldLabel>

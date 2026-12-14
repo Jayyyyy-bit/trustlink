@@ -2,7 +2,6 @@
 // The info band: quick facts + buyer identity (respondent only), countdown, count,
 // actions (respondent only), and the seal-line footer. Present in all three states.
 
-import { useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { color, font, fontSize, letterSpacing, space, radius, layout } from '../../../components/ui/tokens';
 import type { Requirement, Business } from '../../../lib/types';
@@ -19,6 +18,8 @@ export function WideInfoBand({
   showActions,
   showSubmit,
   onSubmitQuotation,
+  saved = false,
+  onToggleSave,
   sealTinted,
   countLabel,
   countCaption,
@@ -30,12 +31,13 @@ export function WideInfoBand({
   showActions: boolean;
   showSubmit: boolean;
   onSubmitQuotation?: () => void;
+  saved?: boolean;
+  onToggleSave?: () => void;
   sealTinted: boolean;
   countLabel: string;
   countCaption: string;
   sealLine: string;
 }) {
-  const [saved, setSaved] = useState(false);
   const { label: countdownLabel, closed, urgent } = useCountdown(requirement.closingAt);
   const clockColor = closed ? color.inkMuted : urgent ? color.danger : color.ink;
 
@@ -91,7 +93,7 @@ export function WideInfoBand({
                 </View>
               </View>
               <Text style={sharedStyles.mutedSmall}>
-                {buyer.credibility.requirementsPosted} requirements posted · {buyer.credibility.requirementsAwarded} awarded on Trustlink
+                {buyer.credibility.requirementsPosted} requests posted · {buyer.credibility.requirementsAwarded} awarded on Trustlink
               </Text>
             </View>
             <ActionButton label="View buyer profile" variant="outline" onPress={() => {}} />
@@ -124,7 +126,7 @@ export function WideInfoBand({
             <ActionButton
               label={saved ? 'Saved' : 'Save'}
               variant={saved ? 'tinted' : 'outline'}
-              onPress={() => setSaved((v) => !v)}
+              onPress={onToggleSave}
             />
             {showSubmit && <ActionButton label="Submit quotation" variant="primary" onPress={onSubmitQuotation} />}
           </View>

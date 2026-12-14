@@ -1,46 +1,75 @@
-// features/onboarding/components/IdentityScreen.tsx
+// features/onboarding/components/BusinessScreen.tsx
+// Step 2, "Your business": registered name, business type, industry, contact person and
+// mobile. Capabilities sit here too, straight after the industry they depend on — they are
+// what matching reads, so they can't be dropped, and choosing an industry is what fills the
+// list. Text fields save their draft on blur; choices save as soon as they are made.
 
 import { useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet } from 'react-native';
-import { font, fontSize, lineHeight, space, radius, elevation, color } from '../../../components/ui/tokens';
-import type { SignupIntent, BusinessType } from '../../../lib/types';
+import { Check } from 'lucide-react-native';
+import { font, fontSize, iconSize, lineHeight, space, radius, color } from '../../../components/ui/tokens';
+import type { BusinessType } from '../../../lib/types';
 import { sharedStyles } from '../sharedStyles';
-import { SIGNUP_INTENTS, BUSINESS_TYPES, listOut, registrationDocSpec, formatMobileDisplay } from '../format';
-import { NCR_PROVINCE } from '../ncr';
-import type { IdentityProps } from '../types';
+import { BUSINESS_TYPES, CAPABILITIES_BY_CATEGORY, CAPABILITY_MIN, CAPABILITY_MAX, listOut, registrationDocSpec, formatMobileDisplay } from '../format';
+import type { BusinessProps } from '../types';
 import { ScreenTitle } from './ScreenTitle';
 import { SummaryBanner } from './SummaryBanner';
 import { FormSection } from './FormSection';
 import { FormDivider } from './FormDivider';
 import { Pill } from './Pill';
 import { CategoryChips } from './CategoryChips';
-import { CitySelect } from './CitySelect';
-import { LocationMap } from './LocationMap';
 
-export function IdentityScreen({ initial, onContinue, reportContinue }: IdentityProps & { reportContinue: (fn: () => void) => void }) {
-  const [signupIntent, setSignupIntent] = useState<SignupIntent>(initial?.signupIntent ?? 'BOTH');
+export function BusinessScreen({ initial, onContinue, onSave, reportContinue }: BusinessProps & { reportContinue: (fn: () => void) => void }) {
   const [registeredName, setRegisteredName] = useState(initial?.registeredName ?? '');
   const [businessType, setBusinessType] = useState<BusinessType | ''>(initial?.businessType ?? '');
   const [category, setCategory] = useState(initial?.category ?? '');
-  const [city, setCity] = useState(initial?.city ?? '');
+  const [capabilities, setCapabilities] = useState<string[]>(initial?.capabilities ?? []);
+  const [capQuery, setCapQuery] = useState('');
   const [contactPerson, setContactPerson] = useState(initial?.contactPerson ?? '');
   // Strip a leading "+63" before stripping the rest of the non-digits, so re-hydrating from
-  // a previously-submitted "+63 917 555 0142" (going Back to this step) yields the 10-digit
-  // "9175550142" the input expects, not "639175550142" with the country code folded in.
+  // a saved "+63 917 555 0142" yields the 10-digit "9175550142" the input expects, not
+  // "639175550142" with the country code folded in.
   const [mobileDigits, setMobileDigits] = useState(() => (initial?.contactMobile ?? '').replace(/^\+?63\s*/, '').replace(/[^0-9]/g, ''));
   const [attempted, setAttempted] = useState(false);
 
   const nameBad = registeredName.trim().length > 0 && registeredName.trim().length < 4;
   const mobileBad = mobileDigits.length > 0 && (mobileDigits.length < 10 || mobileDigits.length > 11);
+  const mobileValue = mobileDigits ? `+63 ${formatMobileDisplay(mobileDigits)}` : '';
+
+  const pool = CAPABILITIES_BY_CATEGORY[category] ?? [];
+  const q = capQuery.trim().toLowerCase();
+  const shownCaps = q ? pool.filter((c) => c.toLowerCase().includes(q)) : pool;
+  const atCap = capabilities.length >= CAPABILITY_MAX;
+
+  function chooseType(value: BusinessType) {
+    setBusinessType(value);
+    onSave?.({ businessType: value });
+  }
+
+  function chooseCategory(next: string) {
+    // Capabilities belong to an industry: a different one makes the old picks meaningless.
+    const kept = capabilities.filter((c) => (CAPABILITIES_BY_CATEGORY[next] ?? []).includes(c));
+    setCategory(next);
+    setCapabilities(kept);
+    setCapQuery('');
+    onSave?.({ category: next, capabilities: kept });
+  }
+
+  function toggleCapability(c: string) {
+    const has = capabilities.includes(c);
+    if (!has && capabilities.length >= CAPABILITY_MAX) return;
+    const next = has ? capabilities.filter((x) => x !== c) : [...capabilities, c];
+    setCapabilities(next);
+    onSave?.({ capabilities: next });
+  }
 
   const missing: string[] = [];
   if (!registeredName.trim()) missing.push('your registered business name');
   if (!businessType) missing.push('business type');
   if (!category) missing.push('industry category');
-  if (!city) missing.push('city');
+  if (capabilities.length < CAPABILITY_MIN) missing.push(`at least ${CAPABILITY_MIN} capabilities`);
   if (!contactPerson.trim()) missing.push('contact person');
   if (!mobileDigits) missing.push('mobile number');
-
   const ready = missing.length === 0 && !nameBad && !mobileBad;
 
   const handleContinue = () => {
@@ -49,14 +78,12 @@ export function IdentityScreen({ initial, onContinue, reportContinue }: Identity
       return;
     }
     onContinue({
-      signupIntent,
       registeredName: registeredName.trim(),
       businessType,
       category,
-      city,
-      province: NCR_PROVINCE,
       contactPerson: contactPerson.trim(),
-      contactMobile: `+63 ${formatMobileDisplay(mobileDigits)}`,
+      contactMobile: mobileValue,
+      capabilities,
     });
   };
 
@@ -68,22 +95,6 @@ export function IdentityScreen({ initial, onContinue, reportContinue }: Identity
     <View style={styles.stepContent}>
       <ScreenTitle title="Tell us about your business" />
       {attempted && missing.length > 0 && <SummaryBanner message={`Still needed before you continue: ${listOut(missing)}.`} />}
-      <View style={styles.intentBlock}>
-        <Text style={sharedStyles.fieldLabel}>What brought you here?</Text>
-        <Text style={sharedStyles.fieldCaption}>
-          This just orders what shows up in your first feed — you can look for both any time, and it is never shown on your profile.
-        </Text>
-        <View style={styles.segmentGroup}>
-          {SIGNUP_INTENTS.map((opt) => {
-            const active = signupIntent === opt.value;
-            return (
-              <Pressable key={opt.value} onPress={() => setSignupIntent(opt.value)} style={[styles.segment, active ? styles.segmentActive : null]}>
-                <Text style={[styles.segmentLabel, active ? styles.segmentLabelActive : null]}>{opt.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
 
       <FormSection heading="About your business">
         <View style={{ gap: space.md }}>
@@ -93,6 +104,7 @@ export function IdentityScreen({ initial, onContinue, reportContinue }: Identity
             <TextInput
               value={registeredName}
               onChangeText={setRegisteredName}
+              onBlur={() => onSave?.({ registeredName: registeredName.trim() })}
               placeholder="Santiago Metal Works and General Merchandise"
               placeholderTextColor={color.inkFaint}
               style={[styles.input, nameBad ? styles.inputError : null]}
@@ -106,7 +118,7 @@ export function IdentityScreen({ initial, onContinue, reportContinue }: Identity
               <View style={styles.optionGrid}>
                 {BUSINESS_TYPES.map((t) => (
                   <View key={t.value} style={styles.optionGridItem}>
-                    <Pill label={t.label} active={businessType === t.value} onPress={() => setBusinessType(t.value)} />
+                    <Pill label={t.label} active={businessType === t.value} onPress={() => chooseType(t.value)} />
                   </View>
                 ))}
               </View>
@@ -115,7 +127,7 @@ export function IdentityScreen({ initial, onContinue, reportContinue }: Identity
 
             <View style={styles.twoCol}>
               <Text style={sharedStyles.fieldLabel}>Industry category</Text>
-              <CategoryChips category={category} onSelect={setCategory} />
+              <CategoryChips category={category} onSelect={chooseCategory} />
             </View>
           </View>
         </View>
@@ -123,23 +135,45 @@ export function IdentityScreen({ initial, onContinue, reportContinue }: Identity
 
       <FormDivider />
 
-      <FormSection heading="Where you're based">
-        <View style={styles.twoColRow}>
-          <View style={styles.twoCol}>
-            <Text style={sharedStyles.fieldLabel}>City</Text>
-            <CitySelect value={city} onSelect={setCity} />
-          </View>
-          <View style={styles.twoCol}>
-            <Text style={sharedStyles.fieldLabel}>Province</Text>
-            <View style={[styles.input, styles.fixedField]}>
-              <Text style={styles.fixedValue}>{NCR_PROVINCE} (NCR)</Text>
+      <FormSection heading="What you provide">
+        <View style={styles.cardHeaderRow}>
+          <Text style={sharedStyles.fieldLabel}>Capabilities</Text>
+          <View style={{ flex: 1 }} />
+          <Text style={[styles.capCount, capabilities.length >= CAPABILITY_MIN ? styles.capCountReady : null]}>
+            {capabilities.length} of {CAPABILITY_MAX} selected
+          </Text>
+        </View>
+        {category === '' ? (
+          <Text style={sharedStyles.fieldCaption}>Choose your industry category above and its capabilities will appear here.</Text>
+        ) : (
+          <>
+            <Text style={sharedStyles.fieldCaption}>Pick between {CAPABILITY_MIN} and {CAPABILITY_MAX}. Choosing everything you could possibly do makes your feed worse, not better.</Text>
+            <TextInput
+              value={capQuery}
+              onChangeText={setCapQuery}
+              placeholder={`Search capabilities in ${category}`}
+              placeholderTextColor={color.inkFaint}
+              style={styles.searchInput}
+            />
+            <View style={styles.pillGroupWrap}>
+              {shownCaps.map((c) => {
+                const on = capabilities.includes(c);
+                const blocked = !on && atCap;
+                return (
+                  <Pressable key={c} onPress={() => toggleCapability(c)} disabled={blocked} style={[styles.pill, on ? styles.pillActive : null, blocked ? styles.pillBlocked : null]}>
+                    <View style={styles.pillContentRow}>
+                      {on && <Check size={iconSize.xs} color={color.primary} strokeWidth={2.5} />}
+                      <Text style={[styles.pillLabel, on ? styles.pillLabelActive : null]}>{c}</Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
             </View>
-            <Text style={styles.quietNote}>Trustlink only covers Metro Manila for now.</Text>
-          </View>
-        </View>
-        <View style={{ marginTop: space.md }}>
-          <LocationMap city={city} />
-        </View>
+            {q.length > 0 && shownCaps.length === 0 && (
+              <Text style={styles.fieldNote}>Nothing in {category} matches "{capQuery}". Try a broader word.</Text>
+            )}
+          </>
+        )}
       </FormSection>
 
       <FormDivider />
@@ -151,6 +185,7 @@ export function IdentityScreen({ initial, onContinue, reportContinue }: Identity
             <TextInput
               value={contactPerson}
               onChangeText={setContactPerson}
+              onBlur={() => onSave?.({ contactPerson: contactPerson.trim() })}
               placeholder="Maria Santiago"
               placeholderTextColor={color.inkFaint}
               style={styles.input}
@@ -167,6 +202,7 @@ export function IdentityScreen({ initial, onContinue, reportContinue }: Identity
               <TextInput
                 value={mobileDigits}
                 onChangeText={(v) => setMobileDigits(v.replace(/[^0-9]/g, '').slice(0, 11))}
+                onBlur={() => onSave?.({ contactMobile: mobileValue })}
                 placeholder="917 555 0142"
                 placeholderTextColor={color.inkFaint}
                 keyboardType="phone-pad"
@@ -184,9 +220,7 @@ export function IdentityScreen({ initial, onContinue, reportContinue }: Identity
 
 const styles = StyleSheet.create({
   stepContent: { gap: space.lg },
-
-  /* "what brought you here" — keeps its original weight, unlike the plain sections below */
-  intentBlock: { ...elevation.cardRaised, borderRadius: radius.xl, backgroundColor: color.surface, padding: space.md, gap: space.sm },
+  cardHeaderRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm, flexWrap: 'wrap' },
 
   fieldNote: { marginTop: space.xs, fontFamily: font.body, fontSize: fontSize.sm, lineHeight: lineHeight.sm, color: color.inkMuted },
   errorText: { marginTop: space.xs, fontFamily: font.body, fontSize: fontSize.sm, color: color.danger },
@@ -194,30 +228,27 @@ const styles = StyleSheet.create({
 
   input: { marginTop: space.xs, backgroundColor: color.canvas, borderWidth: 1, borderColor: color.border, borderRadius: radius.lg, paddingHorizontal: space.md, paddingVertical: space.sm, fontFamily: font.body, fontSize: fontSize.base, color: color.ink },
   inputError: { borderColor: color.dangerBorder },
-  fixedField: { backgroundColor: color.surfaceSunken },
-  fixedValue: { fontFamily: font.body, fontSize: fontSize.base, lineHeight: lineHeight.base, color: color.inkMuted },
+  searchInput: { marginTop: space.sm, borderWidth: 1, borderColor: color.border, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.sm, fontFamily: font.body, fontSize: fontSize.sm, color: color.ink, backgroundColor: color.surfaceSunken },
 
   twoColRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.lg },
   twoCol: { flexGrow: 1, flexBasis: 200, minWidth: 160 },
 
-  // Reuses styles.input's exact box model (border, radius, background, padding) via style
-  // array composition — this row is that same field treatment, not a near-duplicate.
   mobileFieldRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  // Same font as mobileInput/every other field — the previous font.mono on the prefix vs
-  // font.body on the typed digits gave the two a different baseline/x-height, which is
-  // what actually read as "sits inside it differently" next to plain single-font inputs.
   mobilePrefix: { fontFamily: font.body, fontSize: fontSize.base, lineHeight: lineHeight.base, color: color.inkFaint },
   mobileInput: { flex: 1, minWidth: 0, fontFamily: font.body, fontSize: fontSize.base, lineHeight: lineHeight.base, color: color.ink },
 
-  /* even grid — business type uses this instead of natural tag-wrap, so chips line up in
-   * fixed-width columns rather than fragmenting unevenly. */
+  /* even grid — business type uses this instead of natural tag-wrap */
   optionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.sm },
   optionGridItem: { flexBasis: '48%', flexGrow: 0, flexShrink: 0 },
 
-  /* segmented signup-intent control */
-  segmentGroup: { flexDirection: 'row', marginTop: space.sm, backgroundColor: color.surfaceSunken, borderWidth: 1, borderColor: color.border, borderRadius: radius.pill, padding: 2 },
-  segment: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.sm, paddingVertical: space.sm, borderRadius: radius.pill },
-  segmentActive: { backgroundColor: color.primary },
-  segmentLabel: { fontFamily: font.bodyMedium, fontSize: fontSize.sm, color: color.inkMuted },
-  segmentLabelActive: { fontFamily: font.bodySemi, color: color.onPrimary },
+  pillGroupWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.sm },
+  pill: { borderWidth: 1, borderColor: color.border, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.xs + 2, alignItems: 'center', justifyContent: 'center' },
+  pillActive: { backgroundColor: color.primaryFaint, borderColor: color.primary },
+  pillBlocked: { opacity: 0.45 },
+  pillContentRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  pillLabel: { fontFamily: font.bodyMedium, fontSize: fontSize.sm, color: color.inkMuted, textAlign: 'center' },
+  pillLabelActive: { color: color.primary },
+
+  capCount: { fontFamily: font.mono, fontSize: fontSize.micro, color: color.inkFaint },
+  capCountReady: { color: color.primary },
 });

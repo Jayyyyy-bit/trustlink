@@ -7,22 +7,29 @@ import type { Business, BusinessType, SignupIntent, OnboardingStep } from '../..
 import type { UploadedDocument } from '../../lib/api/documents';
 
 /* Local to onboarding — not shared types. Assembled into a real `Business` by the route
- * only once verification documents are submitted, mirroring QuotationDraftInput. */
+ * only once verification documents are submitted, mirroring QuotationDraftInput.
+ *
+ * The OnboardingStep ids name what each step holds:
+ *   LOCATION    = step 1, "Where you operate"  -> LocationDraft
+ *   BUSINESS    = step 2, "Your business"      -> BusinessDraft
+ *   CREDENTIALS = step 3, "Credentials"        -> uploads (held server-side, see DocumentsScreen)
+ */
 
-export interface IdentityDraft {
+export interface LocationDraft {
   signupIntent: SignupIntent;
+  /** The base city. Always the first entry of `serviceAreas`. */
+  city: string;
+  province: string;
+  serviceAreas: string[];
+}
+
+export interface BusinessDraft {
   registeredName: string;
   businessType: BusinessType;
   category: string;
-  city: string;
-  province: string;
   contactPerson: string;
   contactMobile: string;
-}
-
-export interface OperationsDraft {
   capabilities: string[];
-  serviceAreas: string[];
 }
 
 /** What is on the server by the time the step submits: the files themselves were uploaded
@@ -35,24 +42,28 @@ export interface DocumentsDraft {
   mayorsPermit: UploadedDocument | null;
 }
 
-export interface IdentityProps {
-  step: Extract<OnboardingStep, 'IDENTITY'>;
-  initial?: Partial<IdentityDraft>;
-  onContinue: (draft: IdentityDraft) => void;
+/** Called when a field is committed (text on blur, choices on change) so the route can save
+ *  the draft. Carries only what changed. */
+export type SaveDraft<T> = (patch: Partial<T>) => void;
+
+export interface LocationProps {
+  step: Extract<OnboardingStep, 'LOCATION'>;
+  initial?: Partial<LocationDraft>;
+  onContinue: (draft: LocationDraft) => void;
+  onSave?: SaveDraft<LocationDraft>;
 }
 
-export interface OperationsProps {
-  step: Extract<OnboardingStep, 'OPERATIONS'>;
-  identity: IdentityDraft;
-  initial?: Partial<OperationsDraft>;
-  onContinue: (draft: OperationsDraft) => void;
+export interface BusinessProps {
+  step: Extract<OnboardingStep, 'BUSINESS'>;
+  initial?: Partial<BusinessDraft>;
+  onContinue: (draft: BusinessDraft) => void;
   onBack: () => void;
+  onSave?: SaveDraft<BusinessDraft>;
 }
 
 export interface DocumentsProps {
-  step: Extract<OnboardingStep, 'DOCUMENTS'>;
-  identity: IdentityDraft;
-  operations: OperationsDraft;
+  step: Extract<OnboardingStep, 'CREDENTIALS'>;
+  business: BusinessDraft;
   onSubmit: (draft: DocumentsDraft) => void;
   onBack: () => void;
 }
@@ -64,9 +75,10 @@ export interface ArrivalProps {
   onEnterApp: () => void;
 }
 
-export type OnboardingProps = IdentityProps | OperationsProps | DocumentsProps | ArrivalProps;
+/** `notice` is a quiet line above the bottom bar, e.g. that progress couldn't be saved. */
+export type OnboardingProps = (LocationProps | BusinessProps | DocumentsProps | ArrivalProps) & { notice?: string | null };
 
-export type FormStep = Extract<OnboardingStep, 'IDENTITY' | 'OPERATIONS' | 'DOCUMENTS'>;
+export type FormStep = Extract<OnboardingStep, 'LOCATION' | 'BUSINESS' | 'CREDENTIALS'>;
 
 export interface ArrivalTimelineStep {
   title: string;

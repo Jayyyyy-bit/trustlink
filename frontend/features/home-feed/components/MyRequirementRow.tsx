@@ -5,7 +5,7 @@ import type { Requirement } from '../../../lib/types';
 import { formatBudget, formatCompactCountdown, requirementStatusLabel, timeAgoWords } from '../format';
 import { FeedButton } from './FeedButton';
 
-export function MyRequirementRow({ requirement, now }: { requirement: Requirement; now: number }) {
+export function MyRequirementRow({ requirement, now, onOpen }: { requirement: Requirement; now: number; onOpen?: () => void }) {
   const { hoursLeft, closed } = formatCompactCountdown(requirement.closingAt, now);
   let statusLabel: string;
   let statusColor: string;
@@ -39,9 +39,9 @@ export function MyRequirementRow({ requirement, now }: { requirement: Requiremen
           <Text style={styles.microLabel}>Quotations</Text>
         </View>
         <FeedButton
-          label={requirement.status === 'AWARDED' ? 'View award' : 'Review quotations'}
+          label={requirement.status === 'AWARDED' ? 'View award' : requirement.status === 'OPEN' ? 'View request' : 'Review quotations'}
           variant="outline"
-          onPress={() => {}}
+          onPress={onOpen}
         />
       </View>
     </View>

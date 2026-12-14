@@ -7,8 +7,8 @@ import { SectionLabel } from './SectionLabel';
 
 export function ActivityStats({ credibility, isOwner }: { credibility: CredibilityBlock; isOwner: boolean }) {
   const items = [
-    { label: 'Requirements posted', value: credibility.requirementsPosted },
-    { label: 'Requirements awarded', value: credibility.requirementsAwarded },
+    { label: 'Requests posted', value: credibility.requirementsPosted },
+    { label: 'Requests awarded', value: credibility.requirementsAwarded },
     { label: 'Quotations submitted', value: credibility.quotationsSubmitted },
     { label: 'Quotations awarded', value: credibility.quotationsAwarded },
   ];

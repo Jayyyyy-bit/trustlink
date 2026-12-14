@@ -145,7 +145,7 @@ function ThreadListCard({
         {threads.length === 0 ? (
           <View style={styles.dockEmpty}>
             <Text style={styles.dockEmptyText}>
-              No conversations yet. Messaging opens once a requirement you&apos;re part of is awarded.
+              No conversations yet. Messaging opens once a request you&apos;re part of is awarded.
             </Text>
           </View>
         ) : (

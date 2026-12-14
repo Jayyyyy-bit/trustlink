@@ -16,7 +16,7 @@ import {
 } from '../features/requirement-detail/mock';
 import { USE_MOCK_DATA } from '../lib/api/flags';
 import { ApiError } from '../lib/api/client';
-import { getRequirement } from '../lib/api/requirements';
+import { getRequirement, listSavedRequirements, saveRequirement, unsaveRequirement } from '../lib/api/requirements';
 import { getBusiness } from '../lib/api/businesses';
 import { getMe } from '../lib/api/me';
 import { getMyQuotations, withdrawQuotation } from '../lib/api/quotations';
@@ -29,6 +29,8 @@ interface LiveData {
   respondents: Record<BusinessId, Respondent>;
   ownQuotation: Quotation | null;
   ledgerEntry: LedgerEntry | null;
+  /** Whether the caller has bookmarked this requirement. Only read for respondents. */
+  saved: boolean;
   // Whether the caller's own business is this requirement's buyer — from GET /me, never
   // from a route param. Only meaningful when `quotations` is null: when it's present the
   // server has already done this same check (see GET /requirements/:ref) to decide
@@ -58,29 +60,42 @@ export default function RequirementRoute() {
         const respondentIds = Array.from(new Set(released.map((q) => q.respondentId)));
         const businesses = await Promise.all(respondentIds.map((id) => getBusiness(id)));
         const respondents = Object.fromEntries(businesses.map((b) => [b.id, b])) as Record<BusinessId, Respondent>;
-        setData({ requirement, quotations: released, buyer: null, respondents, ownQuotation: null, ledgerEntry: null, isOwner });
+        setData({ requirement, quotations: released, buyer: null, respondents, ownQuotation: null, ledgerEntry: null, saved: false, isOwner });
         return;
       }
 
       // Owner, closing not yet passed: the server withholds quotation contents (and there
       // are none of "my own" to fetch — an owner never quotes their own requirement).
       if (isOwner) {
-        setData({ requirement, quotations: null, buyer: null, respondents: {}, ownQuotation: null, ledgerEntry: null, isOwner });
+        setData({ requirement, quotations: null, buyer: null, respondents: {}, ownQuotation: null, ledgerEntry: null, saved: false, isOwner });
         return;
       }
 
-      const [buyer, mine] = await Promise.all([getBusiness(requirement.buyerId), getMyQuotations()]);
+      const [buyer, mine, savedList] = await Promise.all([getBusiness(requirement.buyerId), getMyQuotations(), listSavedRequirements()]);
       const own = mine.quotations.find((q) => q.requirementId === requirement.id && q.status !== 'WITHDRAWN') ?? null;
       const ledgerEntry = own ? mine.ledgerEntries[own.id] ?? null : null;
-      setData({ requirement, quotations: null, buyer, respondents: {}, ownQuotation: own, ledgerEntry, isOwner });
+      setData({ requirement, quotations: null, buyer, respondents: {}, ownQuotation: own, ledgerEntry, saved: savedList.some((r) => r.id === requirement.id), isOwner });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load this requirement.');
+      setError(err instanceof ApiError ? err.message : 'Could not load this request.');
     }
   }, [ref]);
 
   useEffect(() => {
     load();
   }, [load, reloadToken]);
+
+  const toggleSave = async () => {
+    if (!data) return;
+    const { ref: requirementRef } = data.requirement;
+    const next = !data.saved;
+    // Show the change straight away; undo it if the server refuses.
+    setData((prev) => (prev ? { ...prev, saved: next } : prev));
+    try {
+      await (next ? saveRequirement(requirementRef) : unsaveRequirement(requirementRef));
+    } catch {
+      setData((prev) => (prev ? { ...prev, saved: !next } : prev));
+    }
+  };
 
   if (!USE_MOCK_DATA) {
     if (error) {
@@ -94,7 +109,7 @@ export default function RequirementRoute() {
     if (!ref) {
       return (
         <View style={{ flex: 1, backgroundColor: color.canvas, padding: space.lg }}>
-          <ErrorState message="No requirement reference given." />
+          <ErrorState message="No request reference given." />
         </View>
       );
     }
@@ -139,6 +154,8 @@ export default function RequirementRoute() {
           hasSubmitted
           ownQuotation={data.ownQuotation}
           ledgerEntry={data.ledgerEntry}
+          saved={data.saved}
+          onToggleSave={toggleSave}
           onWithdraw={async () => {
             try {
               await withdrawQuotation(data.ownQuotation!.ref);
@@ -158,6 +175,8 @@ export default function RequirementRoute() {
         requirement={data.requirement}
         buyer={data.buyer}
         hasSubmitted={false}
+        saved={data.saved}
+        onToggleSave={toggleSave}
         onSubmitQuotation={() => router.push({ pathname: '/submit-quotation', params: { ref: data.requirement.ref } })}
       />
     );

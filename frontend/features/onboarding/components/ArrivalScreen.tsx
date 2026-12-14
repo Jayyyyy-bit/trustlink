@@ -25,7 +25,7 @@ export function ArrivalScreen({ business, documents, onEnterApp }: ArrivalProps)
   const timeline: ArrivalTimelineStep[] = [
     { title: 'Documents submitted', when: 'Just now', done: true, body: 'Both are with the Trustlink team. You do not need to do anything else.' },
     { title: 'We check them', when: 'Within 1 working day', done: false, body: `Against ${regSpec.key} and BIR records. If something cannot be read or does not match, we tell you exactly what to replace.` },
-    { title: 'Verified', when: 'After the check', done: false, body: 'Your profile gains the verified badge and its date, and posting and quoting open. Trust tier is separate — it comes from requirements awarded to you.' },
+    { title: 'Verified', when: 'After the check', done: false, body: 'Your profile gains the verified badge and its date, and posting and quoting open. Trust tier is separate — it comes from requests awarded to you.' },
   ];
 
   return (
@@ -40,7 +40,7 @@ export function ArrivalScreen({ business, documents, onEnterApp }: ArrivalProps)
           </View>
           <Text style={styles.arrivalTitle}>You are in — we are checking your documents</Text>
           <Text style={styles.arrivalBody}>
-            Browse requirements now. Posting a requirement and submitting a quotation open as soon as your documents are checked — usually within one working day.
+            Browse requests now. Posting a request and submitting a quotation open as soon as your documents are checked — usually within one working day.
           </Text>
         </View>
 
@@ -89,7 +89,7 @@ export function ArrivalScreen({ business, documents, onEnterApp }: ArrivalProps)
 
           <View style={styles.arrivalDisclaimerRow}>
             <Text style={styles.arrivalDisclaimer}>
-              The verified badge and your trust tier are not part of this record. Verification is a check we carry out; tier is earned from requirements awarded to you. Neither comes from completing this form.
+              The verified badge and your trust tier are not part of this record. Verification is a check we carry out; tier is earned from requests awarded to you. Neither comes from completing this form.
             </Text>
           </View>
         </View>
@@ -119,7 +119,7 @@ export function ArrivalScreen({ business, documents, onEnterApp }: ArrivalProps)
         </View>
 
         <View style={styles.footerRow}>
-          <ActionButton label="See requirements for you" variant="primary" onPress={onEnterApp} />
+          <ActionButton label="See requests for you" variant="primary" onPress={onEnterApp} />
         </View>
       </View>
     </ScrollView>

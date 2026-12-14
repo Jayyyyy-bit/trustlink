@@ -6,9 +6,9 @@ import type { Business } from '../../../lib/types';
 export function ActivityStatsCard({ viewer }: { viewer: Business }) {
   const c = viewer.credibility;
   const rows: { label: string; value: string }[] = [
-    { label: 'Requirements posted', value: String(c.requirementsPosted) },
+    { label: 'Requests posted', value: String(c.requirementsPosted) },
     { label: 'Quotations submitted', value: String(c.quotationsSubmitted) },
-    { label: 'Requirements awarded to you', value: String(c.quotationsAwarded) },
+    { label: 'Requests awarded to you', value: String(c.quotationsAwarded) },
     { label: 'On Trustlink since', value: String(viewer.memberSinceYear) },
   ];
   return (
@@ -23,7 +23,7 @@ export function ActivityStatsCard({ viewer }: { viewer: Business }) {
         ))}
       </View>
       <Text style={styles.statsCaption}>
-        Buyers see these counts on your profile, except quotations that are still sealed. Responding to more requirements raises your standing.
+        Buyers see these counts on your profile, except quotations that are still sealed. Responding to more requests raises your standing.
       </Text>
     </View>
   );

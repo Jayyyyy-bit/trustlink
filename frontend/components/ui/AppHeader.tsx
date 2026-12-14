@@ -4,9 +4,10 @@
 // never render their own header. Extracted from features/home-feed/HomeFeed.tsx, which
 // used to own a local copy.
 
-import { View, Text, TextInput, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
+import { useState } from 'react';
+import { View, Text, TextInput, Pressable, Modal, StyleSheet, useWindowDimensions } from 'react-native';
 import { useRouter, usePathname } from 'expo-router';
-import { House, FileText, Calendar, Bookmark, Bell, Search, type LucideIcon } from 'lucide-react-native';
+import { House, FileText, Calendar, Bookmark, Bell, Search, ChevronDown, Building2, LogOut, type LucideIcon } from 'lucide-react-native';
 import {
   color,
   font,
@@ -19,6 +20,7 @@ import {
   iconSize,
 } from './tokens';
 import { AvatarChip, initials } from './AvatarChip';
+import { logout } from '../../lib/api/client';
 import type { Business, BusinessStatus, CredibilityBlock } from '../../lib/types';
 
 const STATUS_LABEL: Record<BusinessStatus, string> = {
@@ -45,24 +47,50 @@ export interface AppHeaderProps {
   /** The logged-in business. Null while it loads, or if the account has none yet — the
    *  account block is left out rather than showing a placeholder identity. */
   viewer: Business | null;
-  /** Unread alert count shown on the Alerts nav item's badge. */
-  alertCount?: number;
+  /** Unread count shown on the Notifications nav item's badge. */
+  notificationCount?: number;
 }
 
-export default function AppHeader({ viewer, alertCount = 0 }: AppHeaderProps) {
+export default function AppHeader({ viewer, notificationCount = 0 }: AppHeaderProps) {
   const router = useRouter();
   const pathname = usePathname();
   const { width } = useWindowDimensions();
   const isWide = width >= breakpoint.desktop;
   const name = viewer ? viewer.displayName ?? viewer.registeredName : '';
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [headerHeight, setHeaderHeight] = useState(0);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+
+  const closeMenu = () => {
+    if (loggingOut) return;
+    setMenuOpen(false);
+    setLogoutError(null);
+  };
+
+  const handleLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    setLogoutError(null);
+    try {
+      await logout();
+    } catch {
+      setLoggingOut(false);
+      setLogoutError("Couldn't log you out. Check your connection and try again.");
+      return;
+    }
+    setLoggingOut(false);
+    setMenuOpen(false);
+    router.replace({ pathname: '/', params: { auth: 'login' } });
+  };
 
   const primaryNav: NavItem[] = [
     { label: 'Home', href: '/home', Icon: House },
     { label: 'My Quotations', href: '/quotations', Icon: FileText },
-    { label: 'My Requirements', href: '/requirements', Icon: Calendar },
+    { label: 'My Requests', href: '/requirements', Icon: Calendar },
     { label: 'Saved', href: '/saved', Icon: Bookmark },
   ];
-  const alertsNav: NavItem = { label: 'Alerts', href: '/alerts', Icon: Bell, badge: alertCount };
+  const notificationsNav: NavItem = { label: 'Notifications', href: '/notifications', Icon: Bell, badge: notificationCount };
 
   const renderNavItem = (item: NavItem) => {
     const active = pathname === item.href;
@@ -83,7 +111,7 @@ export default function AppHeader({ viewer, alertCount = 0 }: AppHeaderProps) {
   };
 
   return (
-    <View style={styles.header}>
+    <View style={styles.header} onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}>
       <View style={styles.headerRow}>
         <View style={styles.headerLeft}>
           <View style={styles.logoRow}>
@@ -96,7 +124,7 @@ export default function AppHeader({ viewer, alertCount = 0 }: AppHeaderProps) {
           <View style={styles.searchField}>
             <Search size={iconSize.sm} color={color.inkFaint} strokeWidth={1.75} />
             <TextInput
-              placeholder="Search requirements or businesses"
+              placeholder="Search requests or businesses"
               placeholderTextColor={color.inkFaint}
               style={styles.searchInput}
             />
@@ -106,10 +134,16 @@ export default function AppHeader({ viewer, alertCount = 0 }: AppHeaderProps) {
         <View style={styles.headerRight}>
           {isWide && <View style={styles.navRow}>{primaryNav.map(renderNavItem)}</View>}
 
-          {renderNavItem(alertsNav)}
+          {renderNavItem(notificationsNav)}
 
           {viewer && (
-            <View style={styles.profileChip}>
+            <Pressable
+              style={styles.profileChip}
+              onPress={() => setMenuOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Account menu"
+              accessibilityState={{ expanded: menuOpen }}
+            >
               <AvatarChip label={initials(name)} size={32} />
               <View style={{ minWidth: 0 }}>
                 <Text style={styles.profileChipName} numberOfLines={1}>{name}</Text>
@@ -117,10 +151,46 @@ export default function AppHeader({ viewer, alertCount = 0 }: AppHeaderProps) {
                   {standingLabel(viewer.credibility)}
                 </Text>
               </View>
-            </View>
+              <ChevronDown size={iconSize.sm} color={color.inkMuted} strokeWidth={1.75} />
+            </Pressable>
           )}
         </View>
       </View>
+
+      {viewer && (
+        <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={closeMenu}>
+          <Pressable style={styles.menuBackdrop} onPress={closeMenu} accessibilityLabel="Close account menu">
+            {/* A second Pressable so taps inside the menu don't fall through to the backdrop. */}
+            <Pressable style={[styles.menu, { top: headerHeight }]} onPress={() => {}}>
+              <View style={styles.menuHeader}>
+                <Text style={styles.menuName} numberOfLines={2}>{name}</Text>
+                <Text style={styles.profileChipTier}>{standingLabel(viewer.credibility)}</Text>
+              </View>
+              <Pressable
+                style={({ pressed }) => [styles.menuItem, pressed ? styles.menuItemPressed : null]}
+                onPress={() => {
+                  setMenuOpen(false);
+                  router.push({ pathname: '/business', params: { id: viewer.id } });
+                }}
+                accessibilityRole="menuitem"
+              >
+                <Building2 size={iconSize.sm} color={color.inkMuted} strokeWidth={1.75} />
+                <Text style={styles.menuItemLabel}>View business profile</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.menuItem, pressed ? styles.menuItemPressed : null, loggingOut ? { opacity: 0.5 } : null]}
+                onPress={handleLogout}
+                disabled={loggingOut}
+                accessibilityRole="menuitem"
+              >
+                <LogOut size={iconSize.sm} color={color.inkMuted} strokeWidth={1.75} />
+                <Text style={styles.menuItemLabel}>{loggingOut ? 'Logging out…' : 'Log out'}</Text>
+              </Pressable>
+              {logoutError && <Text style={styles.menuError} accessibilityRole="alert">{logoutError}</Text>}
+            </Pressable>
+          </Pressable>
+        </Modal>
+      )}
     </View>
   );
 }
@@ -165,4 +235,13 @@ const styles = StyleSheet.create({
   profileChipName: { fontFamily: font.bodyMedium, fontSize: fontSize.sm, color: color.ink },
   profileChipTier: { fontFamily: font.mono, fontSize: 10, letterSpacing: letterSpacing.label, textTransform: 'uppercase', color: color.inkMuted },
   profileChipVerified: { color: color.primary },
+
+  menuBackdrop: { flex: 1 },
+  menu: { position: 'absolute', right: layout.screenPadding, width: 260, backgroundColor: color.surface, borderWidth: 1, borderColor: color.border, borderRadius: radius.xl, paddingVertical: space.xs, overflow: 'hidden' },
+  menuHeader: { paddingHorizontal: space.md, paddingVertical: space.md, gap: 2, borderBottomWidth: 1, borderBottomColor: color.border },
+  menuName: { fontFamily: font.bodySemi, fontSize: fontSize.base, color: color.ink },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm },
+  menuItemPressed: { backgroundColor: color.surfaceSunken },
+  menuItemLabel: { fontFamily: font.bodyMedium, fontSize: fontSize.sm, color: color.ink },
+  menuError: { paddingHorizontal: space.md, paddingVertical: space.sm, fontFamily: font.body, fontSize: fontSize.sm, color: color.danger },
 });

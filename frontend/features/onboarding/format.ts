@@ -44,11 +44,11 @@ export const FORM_CONTENT_MAX_WIDTH = 680;
 /** Sits under the page heading on every form step, replacing the old brand column's copy. */
 export const SUPPORTING_LINE = 'One profile. Verified once — a few details about your business, checked once by our team.';
 
-export const STEP_ORDER: FormStep[] = ['IDENTITY', 'OPERATIONS', 'DOCUMENTS'];
+export const STEP_ORDER: FormStep[] = ['LOCATION', 'BUSINESS', 'CREDENTIALS'];
 export const STEP_INDICATOR_LABELS: Record<FormStep, string> = {
-  IDENTITY: 'Business',
-  OPERATIONS: 'Capabilities',
-  DOCUMENTS: 'Verification',
+  LOCATION: 'Location',
+  BUSINESS: 'Business',
+  CREDENTIALS: 'Credentials',
 };
 
 export function listOut(items: string[]): string {

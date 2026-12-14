@@ -1,11 +1,11 @@
 // features/post-requirement/PostRequirement.tsx
 // One component, four steps from PostRequirementState — DETAILS, DELIVERY, CLOSING, REVIEW.
 // Each step is a self-contained screen owning its own local draft state (seeded from
-// `initial`, reported upward on Continue), the same way Onboarding.tsx's IdentityScreen /
-// OperationsScreen / DocumentsScreen each own their draft and call the shared
+// `initial`, reported upward on Continue), the same way Onboarding.tsx's LocationScreen /
+// BusinessScreen / DocumentsScreen each own their draft and call the shared
 // `reportContinue` — the route (app/post-requirement.tsx) accumulates the three collected
-// drafts step by step, exactly like Onboarding's route accumulates IdentityDraft /
-// OperationsDraft / DocumentsDraft. Going back never clears a later step's saved draft, so
+// drafts step by step, exactly like Onboarding's route accumulates LocationDraft /
+// BusinessDraft / DocumentsDraft. Going back never clears a later step's saved draft, so
 // re-entering a step always re-seeds from what was last entered.
 //
 // Shell (persistent header bar, fixed bottom bar, sliding StepTransition, reportContinue
@@ -40,8 +40,8 @@ import { ReviewScreen } from './components/ReviewScreen';
 
 /* ─── Draft shapes ───────────────────────────────────────
  * One draft per step, assembled into a real `Requirement` by the route only once REVIEW
- * publishes — the same shape Onboarding's IdentityDraft/OperationsDraft/DocumentsDraft are
- * assembled into a `Business` only once DOCUMENTS submits. */
+ * publishes — the same shape Onboarding's LocationDraft/BusinessDraft/DocumentsDraft are
+ * assembled into a `Business` only once CREDENTIALS submits. */
 
 export interface RequirementDetailsDraft {
   category: string;
@@ -172,13 +172,13 @@ export default function PostRequirement(props: PostRequirementProps) {
       content = <ClosingScreen {...props} reportContinue={makeReportContinue('CLOSING')} />;
       leftLabel = 'Back';
       onLeft = props.onBack;
-      primaryLabel = 'Review requirement';
+      primaryLabel = 'Review request';
       break;
     case 'REVIEW':
       content = <ReviewScreen {...props} reportContinue={makeReportContinue('REVIEW')} />;
       leftLabel = 'Back to edit';
       onLeft = props.onBack;
-      primaryLabel = 'Publish requirement';
+      primaryLabel = 'Publish request';
       onExit = props.onBack;
       break;
   }

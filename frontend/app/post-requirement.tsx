@@ -176,7 +176,7 @@ export default function PostRequirementRoute() {
               setStep('DETAILS');
               router.push({ pathname: '/requirement', params: { ref: requirement.ref, dev: 'sealed' } });
             } catch (err) {
-              setPublishError(err instanceof ApiError ? err.message : 'Could not publish this requirement. Try again.');
+              setPublishError(err instanceof ApiError ? err.message : 'Could not publish this request. Try again.');
             } finally {
               publishing.current = false;
             }

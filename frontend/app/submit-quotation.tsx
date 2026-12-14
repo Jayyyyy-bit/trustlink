@@ -40,7 +40,7 @@ export default function QuotationRoute() {
       const buyer = await getBusiness(requirement.buyerId);
       setContext({ requirement, buyer });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load this requirement.');
+      setError(err instanceof ApiError ? err.message : 'Could not load this request.');
     }
   }, [ref]);
 
@@ -81,7 +81,7 @@ export default function QuotationRoute() {
     if (!ref) {
       return (
         <View style={{ flex: 1, backgroundColor: color.canvas, padding: space.lg }}>
-          <ErrorState message="No requirement reference given." />
+          <ErrorState message="No request reference given." />
         </View>
       );
     }

@@ -26,7 +26,7 @@ export function AwardConfirmationModal({
             {respondentName ? `Award ${respondentName}?` : 'Award this quotation?'}
           </Text>
           <Text style={sharedStyles.bodyText}>
-            All other quotations for this requirement move to Not Selected.
+            All other quotations for this request move to Not Selected.
           </Text>
           <Text style={sharedStyles.bodyText}>
             This is irreversible and is recorded on the ledger.

@@ -69,8 +69,8 @@ export function DetailsScreen({ poster, initial, onContinue, reportContinue }: D
   return (
     <View style={styles.stepContent}>
       <ScreenTitle
-        title="Post a requirement"
-        subtitle={`Verified businesses in your category and service area are alerted the moment ${poster.displayName ?? poster.registeredName} publishes.`}
+        title="Post a request"
+        subtitle={`Verified businesses in your category and service area are notified the moment ${poster.displayName ?? poster.registeredName} publishes.`}
       />
       {attempted && missing.length > 0 && <SummaryBanner message={`Still needed before you continue: ${listOut(missing)}.`} />}
 

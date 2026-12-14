@@ -332,6 +332,55 @@ requirementsRouter.get('/closed', authenticate, async (req, res) => {
   res.json(rows.map(toRequirement));
 });
 
+// GET /requirements/saved — what the caller has bookmarked, most recently saved first. Includes
+// ones that have since closed, so a saved item never just disappears.
+requirementsRouter.get('/saved', authenticate, async (req, res) => {
+  const columns = REQUIREMENT_COLUMNS.split(',').map((c) => `r.${c.trim()}`).join(', ');
+  const { rows } = await pool.query<RequirementRow>(
+    `SELECT ${columns} FROM saved_requirements s
+     JOIN requirements r ON r.id = s.requirement_id
+     WHERE s.business_id = $1
+     ORDER BY s.saved_at DESC`,
+    [req.businessId ?? null],
+  );
+  res.json(rows.map(toRequirement));
+});
+
+// PUT /requirements/:ref/save — bookmark it. Safe to repeat.
+requirementsRouter.put('/:ref/save', authenticate, async (req, res) => {
+  if (!req.businessId) {
+    res.status(403).json({ error: 'Finish setting up your business to save requests' });
+    return;
+  }
+  const { rows } = await pool.query<{ id: string; buyer_id: string }>('SELECT id, buyer_id FROM requirements WHERE ref = $1', [
+    req.params.ref,
+  ]);
+  const target = rows[0];
+  if (!target) {
+    res.status(404).json({ error: 'Request not found' });
+    return;
+  }
+  if (target.buyer_id === req.businessId) {
+    res.status(400).json({ error: "You can't save your own request" });
+    return;
+  }
+  await pool.query(
+    'INSERT INTO saved_requirements (business_id, requirement_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+    [req.businessId, target.id],
+  );
+  res.status(204).send();
+});
+
+// DELETE /requirements/:ref/save — remove the bookmark. Safe to repeat.
+requirementsRouter.delete('/:ref/save', authenticate, async (req, res) => {
+  await pool.query(
+    `DELETE FROM saved_requirements
+     WHERE business_id = $1 AND requirement_id = (SELECT id FROM requirements WHERE ref = $2)`,
+    [req.businessId ?? null, req.params.ref],
+  );
+  res.status(204).send();
+});
+
 requirementsRouter.get('/:ref', authenticate, async (req, res) => {
   const { rows } = await pool.query<RequirementRow>(
     `SELECT ${REQUIREMENT_COLUMNS} FROM requirements WHERE ref = $1`,
@@ -339,7 +388,7 @@ requirementsRouter.get('/:ref', authenticate, async (req, res) => {
   );
   const row = rows[0];
   if (!row) {
-    res.status(404).json({ error: 'Requirement not found' });
+    res.status(404).json({ error: 'Request not found' });
     return;
   }
 

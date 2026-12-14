@@ -12,10 +12,10 @@ export function ShellHeader({ step, onExit }: { step: PostRequirementState; onEx
     <View style={styles.shellHeader}>
       <View style={styles.breadcrumbRow}>
         <Pressable onPress={onExit} hitSlop={6}>
-          <Text style={styles.breadcrumbLink}>My Requirements</Text>
+          <Text style={styles.breadcrumbLink}>My Requests</Text>
         </Pressable>
         <Text style={styles.breadcrumbSep}>/</Text>
-        <Text style={[styles.breadcrumbLink, step !== 'REVIEW' ? styles.breadcrumbCurrent : null]}>New requirement</Text>
+        <Text style={[styles.breadcrumbLink, step !== 'REVIEW' ? styles.breadcrumbCurrent : null]}>New request</Text>
         {step === 'REVIEW' && (
           <>
             <Text style={styles.breadcrumbSep}>/</Text>

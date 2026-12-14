@@ -25,13 +25,13 @@ function buildTimeline(requirement: Requirement, quotation: Quotation): Timeline
       title: 'Quotations open',
       when: formatDateTime(requirement.closingAt),
       done: false,
-      body: 'Every quotation on this requirement opens at once. Yours goes to the buyer with its fingerprint checked. We will alert you.',
+      body: 'Every quotation on this request opens at once. Yours goes to the buyer with its fingerprint checked. We will notify you.',
     },
     {
       title: 'Buyer reviews',
       when: 'After closing',
       done: false,
-      body: 'The buyer compares price, lead time, terms, and trust tier. You may be shortlisted — you will be alerted either way.',
+      body: 'The buyer compares price, lead time, terms, and trust tier. You may be shortlisted — you will be notified either way.',
     },
     {
       title: 'Award',

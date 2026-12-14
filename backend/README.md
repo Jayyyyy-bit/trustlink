@@ -127,6 +127,11 @@ All of the below sit behind `authenticate`; routes marked (verified) also requir
   calling account (`PENDING`). 409 if the account already has one. Writes no
   ledger entry — the ledger only records marketplace activity, not account
   administration.
+- `GET /businesses/draft` and `PATCH /businesses/draft` — the onboarding draft. PATCH takes
+  `{ step?, data? }` and merges `data` into what's stored, so each call sends only what changed
+  (allowed keys: signupIntent, city, province, serviceAreas, registeredName, businessType,
+  category, contactPerson, contactMobile, capabilities). GET returns `{ step, data, updatedAt }`,
+  or `null` when nothing is saved. Deleted when `POST /businesses` succeeds.
 - `POST /businesses/documents?type=&filename=` — upload one verification document
   (`DTI`, `SEC`, `BIR` or `MAYORS_PERMIT`) from onboarding. The body is the file itself,
   sent with its own `Content-Type` (PDF, JPEG, PNG, WebP or HEIC), at most 10 MB; the bytes
@@ -142,6 +147,9 @@ All of the below sit behind `authenticate`; routes marked (verified) also requir
   time, excluding the caller's own.
 - `GET /requirements/mine` — the caller's own requirements, newest first. Quotation
   counts only, never contents.
+- `GET /requirements/saved` — what the caller has bookmarked, most recently saved first
+  (closed ones included). `PUT /requirements/:ref/save` and `DELETE /requirements/:ref/save`
+  add and remove a bookmark; both are safe to repeat. Private to the saving business.
 - `GET /requirements/closed` — other buyers' requirements that closed in the last 7 days
   (at most 10), most recent first.
 - `GET /requirements/:ref` — one requirement. Quotation contents are included

@@ -6,7 +6,7 @@ import { sharedStyles } from '../sharedStyles';
 const SAFETY_POINTS = [
   {
     title: 'Nobody can open it early',
-    body: 'Your quotation is locked the moment you submit it. The buyer cannot peek at your price and quietly tell a competitor to come in lower — because the buyer cannot see it either. Every quotation on this requirement opens at the same second.',
+    body: 'Your quotation is locked the moment you submit it. The buyer cannot peek at your price and quietly tell a competitor to come in lower — because the buyer cannot see it either. Every quotation on this request opens at the same second.',
   },
   {
     title: 'Nobody can change it — including us',

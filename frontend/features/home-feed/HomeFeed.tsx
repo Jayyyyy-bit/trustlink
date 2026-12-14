@@ -61,10 +61,18 @@ export interface HomeFeedProps {
   messagesByThread: Record<string, Message[]>;
   onSubmitQuotation?: (requirementId: string) => void;
   onPostRequirement?: () => void;
+  /** Opens the full list of the viewer's own requirements. */
+  onManageRequirements?: () => void;
   onSelectRequirement?: (requirementId: string) => void;
+  /** Ids of the requirements the viewer has saved. */
+  savedIds?: ReadonlySet<string>;
+  /** Called with the new state: true to save, false to remove. */
+  onToggleSave?: (requirementId: string, save: boolean) => void;
 }
 
 /* ─── Shared state hook ─────────────────────────────── */
+
+const NO_SAVED: ReadonlySet<string> = new Set();
 
 function useHomeFeed(props: HomeFeedProps) {
   const { requirements } = props;
@@ -75,7 +83,7 @@ function useHomeFeed(props: HomeFeedProps) {
   }, []);
 
   const [categoryFilter, setCategoryFilter] = useState('All');
-  const [saved, setSaved] = useState<Set<string>>(new Set());
+  const saved: ReadonlySet<string> = props.savedIds ?? NO_SAVED;
   const [sessionQuoted, setSessionQuoted] = useState<Set<string>>(new Set());
 
   const categoryNames = Array.from(new Set(requirements.map((r) => r.category)));
@@ -88,12 +96,7 @@ function useHomeFeed(props: HomeFeedProps) {
   const matchedCount = filtered.filter((r) => Boolean(r.matchReason)).length;
   const resultLabel = `${filtered.length} Open · ${matchedCount} Matched to You`;
 
-  const toggleSave = (id: string) =>
-    setSaved((prev) => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
+  const toggleSave = (id: string) => props.onToggleSave?.(id, !saved.has(id));
 
   const submitQuotation = (id: string) => {
     setSessionQuoted((prev) => new Set(prev).add(id));
@@ -158,15 +161,15 @@ function PhoneHomeFeed(props: HomeFeedProps) {
 
         <View style={styles.sectionBlock}>
           <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionHeading}>Your requirements</Text>
-            <Pressable onPress={() => {}}><Text style={styles.manageAllLink}>Manage all</Text></Pressable>
+            <Text style={styles.sectionHeading}>Your requests</Text>
+            <Pressable onPress={props.onManageRequirements}><Text style={styles.manageAllLink}>Manage all</Text></Pressable>
           </View>
           <View style={{ gap: space.md }}>
             {myRequirements.length === 0 && (
-              <Text style={styles.mutedSmall}>You haven&apos;t posted a requirement yet.</Text>
+              <Text style={styles.mutedSmall}>You haven&apos;t posted a request yet.</Text>
             )}
             {myRequirements.map((r) => (
-              <MyRequirementRow key={r.id} requirement={r} now={st.now} />
+              <MyRequirementRow key={r.id} requirement={r} now={st.now} onOpen={() => props.onSelectRequirement?.(r.id)} />
             ))}
           </View>
         </View>
@@ -177,7 +180,7 @@ function PhoneHomeFeed(props: HomeFeedProps) {
             <Text style={styles.microLabel}>Last 7 days</Text>
           </View>
           <Text style={styles.mutedSmall}>
-            Outcomes are published once a buyer closes a requirement, so you can see what actually gets awarded in
+            Outcomes are published once a buyer closes a request, so you can see what actually gets awarded in
             your category.
           </Text>
           <View style={{ gap: space.md, marginTop: space.sm }}>
@@ -283,15 +286,15 @@ function WideHomeFeed(props: HomeFeedProps) {
 
             <View style={styles.sectionBlock}>
               <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionHeading}>Your requirements</Text>
-                <Pressable onPress={() => {}}><Text style={styles.manageAllLink}>Manage all</Text></Pressable>
+                <Text style={styles.sectionHeading}>Your requests</Text>
+                <Pressable onPress={props.onManageRequirements}><Text style={styles.manageAllLink}>Manage all</Text></Pressable>
               </View>
               <View style={{ gap: space.md }}>
                 {myRequirements.length === 0 && (
-                  <Text style={styles.mutedSmall}>You haven&apos;t posted a requirement yet.</Text>
+                  <Text style={styles.mutedSmall}>You haven&apos;t posted a request yet.</Text>
                 )}
                 {myRequirements.map((r) => (
-                  <MyRequirementRow key={r.id} requirement={r} now={st.now} />
+                  <MyRequirementRow key={r.id} requirement={r} now={st.now} onOpen={() => props.onSelectRequirement?.(r.id)} />
                 ))}
               </View>
             </View>
@@ -302,7 +305,7 @@ function WideHomeFeed(props: HomeFeedProps) {
                 <Text style={styles.microLabel}>Last 7 days</Text>
               </View>
               <Text style={styles.mutedSmall}>
-                Outcomes are published once a buyer closes a requirement, so you can see what actually gets awarded
+                Outcomes are published once a buyer closes a request, so you can see what actually gets awarded
                 in your category.
               </Text>
               <View style={{ gap: space.md, marginTop: space.sm }}>

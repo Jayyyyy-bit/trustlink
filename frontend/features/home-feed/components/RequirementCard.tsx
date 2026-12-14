@@ -75,6 +75,7 @@ export function RequirementCard({
   onToggleSave,
   onSubmitQuotation,
   onSelect,
+  canSubmit = true,
 }: {
   requirement: Requirement;
   buyer: FeedBuyer;
@@ -84,6 +85,8 @@ export function RequirementCard({
   onToggleSave: () => void;
   onSubmitQuotation: () => void;
   onSelect: () => void;
+  /** False once the requirement has closed: there is nothing left to submit to. */
+  canSubmit?: boolean;
 }) {
   const { label: countdownLabel, closed, hoursLeft } = formatCompactCountdown(requirement.closingAt, now);
   const matched = Boolean(requirement.matchReason);
@@ -131,7 +134,7 @@ export function RequirementCard({
             <TierTag tier={buyer.credibility.tier} />
           </View>
           <Text style={styles.mutedSmall}>
-            {buyer.credibility.requirementsPosted} requirements posted · {buyer.credibility.requirementsAwarded} awarded on Trustlink
+            {buyer.credibility.requirementsPosted} requests posted · {buyer.credibility.requirementsAwarded} awarded on Trustlink
           </Text>
         </View>
       </View>
@@ -174,14 +177,16 @@ export function RequirementCard({
           onPress={onToggleSave}
           icon={<BookmarkIcon filled={saved} tone={saved ? color.primary : color.inkMuted} />}
         />
-        <FeedButton label="View requirement" variant="outline" onPress={onSelect} />
-        <FeedButton
-          label={quoted ? 'Quotation sent' : 'Submit quotation'}
-          variant={quoted ? 'text' : 'primary'}
-          disabled={quoted}
-          onPress={onSubmitQuotation}
-          icon={!quoted ? <ArrowIcon tone={color.onPrimary} /> : undefined}
-        />
+        <FeedButton label="View request" variant="outline" onPress={onSelect} />
+        {canSubmit && (
+          <FeedButton
+            label={quoted ? 'Quotation sent' : 'Submit quotation'}
+            variant={quoted ? 'text' : 'primary'}
+            disabled={quoted}
+            onPress={onSubmitQuotation}
+            icon={!quoted ? <ArrowIcon tone={color.onPrimary} /> : undefined}
+          />
+        )}
       </View>
     </Pressable>
   );

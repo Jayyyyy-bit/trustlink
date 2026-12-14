@@ -72,6 +72,24 @@ async function endSession(): Promise<ApiError> {
   return new ApiError(401, 'Your session has ended. Log in again.');
 }
 
+/** Logs out on purpose: tells the backend to revoke the refresh token (POST /auth/logout),
+ *  then drops the tokens held here. If the backend can't be reached this throws and keeps the
+ *  session — on web the refresh cookie would otherwise survive and quietly log the user
+ *  back in on the next reload. A 4xx means the backend already considers it gone. Unlike
+ *  `endSession`, this doesn't notify `onSessionEnd` listeners: the caller decides where
+ *  to go next. */
+export async function logout(): Promise<void> {
+  const refreshToken = IS_WEB ? undefined : await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+  if (IS_WEB || refreshToken) {
+    try {
+      await rawRequest('/auth/logout', { method: 'POST', body: { refreshToken }, skipAuth: true }, null);
+    } catch (err) {
+      if (!(err instanceof ApiError) || err.status >= 500) throw err;
+    }
+  }
+  await clearTokens();
+}
+
 export class ApiError extends Error {
   status: number;
 
@@ -83,7 +101,7 @@ export class ApiError extends Error {
 }
 
 export interface ApiRequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   /** Skips the access token and the 401-refresh retry, and lets the browser send and store
    *  the refresh cookie — for /auth/* itself. */

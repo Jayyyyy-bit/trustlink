@@ -46,8 +46,8 @@ function uploadedSlot(doc: UploadedDocument): DocumentSlot {
   return { status: 'done', filename: doc.filename, mimeType: doc.mimeType, sizeBytes: doc.sizeBytes, document: doc };
 }
 
-export function DocumentsScreen({ identity, onSubmit, reportContinue }: DocumentsProps & { reportContinue: (fn: () => void) => void }) {
-  const regSpec = registrationDocSpec(identity.businessType);
+export function DocumentsScreen({ business, onSubmit, reportContinue }: DocumentsProps & { reportContinue: (fn: () => void) => void }) {
+  const regSpec = registrationDocSpec(business.businessType);
   const [slots, setSlots] = useState<Partial<Record<DocumentType, DocumentSlot>>>({});
   const [attempted, setAttempted] = useState(false);
   const uploads = useRef(new Map<DocumentType, AbortController>());
@@ -164,7 +164,7 @@ export function DocumentsScreen({ identity, onSubmit, reportContinue }: Document
 
   return (
     <View style={styles.stepContent}>
-      <ScreenTitle title="Verify your business" />
+      <ScreenTitle title="Your credentials" />
       {attempted && missing.length > 0 && <SummaryBanner message={`Add ${listOut(missing)} to submit.`} />}
       {attempted && missing.length === 0 && uploading && <SummaryBanner message="Wait for your files to finish uploading, then submit." />}
       <FormSection heading="Documents">

@@ -35,6 +35,19 @@ export function listRecentlyClosed(): Promise<Requirement[]> {
   return apiFetch<Requirement[]>('/requirements/closed');
 }
 
+/** What the caller has bookmarked, most recently saved first. Closed ones stay in. */
+export function listSavedRequirements(): Promise<Requirement[]> {
+  return apiFetch<Requirement[]>('/requirements/saved');
+}
+
+export function saveRequirement(ref: RequirementRef): Promise<void> {
+  return apiFetch<void>(`/requirements/${encodeURIComponent(ref)}/save`, { method: 'PUT' });
+}
+
+export function unsaveRequirement(ref: RequirementRef): Promise<void> {
+  return apiFetch<void>(`/requirements/${encodeURIComponent(ref)}/save`, { method: 'DELETE' });
+}
+
 /** Create + publish are one step on the backend — there is no draft-save route. */
 export function createRequirement(input: CreateRequirementInput): Promise<Requirement> {
   return apiFetch<Requirement>('/requirements', { method: 'POST', body: input });

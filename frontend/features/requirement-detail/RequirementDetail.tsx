@@ -29,6 +29,8 @@ export interface RespondentNotSubmitted {
   buyer: Business;
   hasSubmitted: false;
   onSubmitQuotation?: () => void;
+  saved?: boolean;
+  onToggleSave?: () => void;
 }
 
 export interface RespondentSubmitted {
@@ -39,6 +41,8 @@ export interface RespondentSubmitted {
   ownQuotation: Quotation;
   ledgerEntry: LedgerEntry;
   onWithdraw?: () => void;
+  saved?: boolean;
+  onToggleSave?: () => void;
 }
 
 export interface OwnerSealedProps {
@@ -101,6 +105,8 @@ export default function RequirementDetail(props: RequirementDetailProps) {
               showActions={props.state === 'RESPONDENT'}
               showSubmit={props.state === 'RESPONDENT' && !props.hasSubmitted}
               onSubmitQuotation={props.state === 'RESPONDENT' && !props.hasSubmitted ? props.onSubmitQuotation : undefined}
+              saved={props.state === 'RESPONDENT' ? props.saved : undefined}
+              onToggleSave={props.state === 'RESPONDENT' ? props.onToggleSave : undefined}
               sealTinted={props.state === 'OWNER_SEALED'}
               countLabel={props.state === 'OWNER_SEALED' ? 'Sealed quotations' : 'Quotations'}
               countCaption="contents sealed"

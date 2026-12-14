@@ -20,8 +20,8 @@ export function CredibilityBlockView({ label, business }: { label: string; busin
         <LabelValueRow label="Tier" value={tierLabel(c.tier)} />
         <LabelValueRow label="Verified" value={c.verifiedAt ? formatDate(c.verifiedAt) : '—'} />
         <LabelValueRow label="Recheck due" value={c.recheckDueAt ? formatDate(c.recheckDueAt) : '—'} />
-        <LabelValueRow label="Requirements posted" value={String(c.requirementsPosted)} />
-        <LabelValueRow label="Requirements awarded" value={String(c.requirementsAwarded)} />
+        <LabelValueRow label="Requests posted" value={String(c.requirementsPosted)} />
+        <LabelValueRow label="Requests awarded" value={String(c.requirementsAwarded)} />
         <LabelValueRow label="Quotations submitted" value={String(c.quotationsSubmitted)} />
         <LabelValueRow label="Quotations awarded" value={String(c.quotationsAwarded)} />
       </View>

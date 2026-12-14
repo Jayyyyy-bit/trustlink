@@ -7,7 +7,7 @@ import type { Business, BusinessId } from '../types';
 
 export type CreateBusinessInput = Omit<Business, 'id' | 'credibility' | 'profileCompletionPct' | 'memberSinceYear'>;
 
-/** Called once, when onboarding's DOCUMENTS step submits. Leaves the business PENDING —
+/** Called once, when onboarding's CREDENTIALS step submits. Leaves the business PENDING —
  *  moving to VERIFIED is a manual step on the backend, not something this call triggers. */
 export function createBusiness(input: CreateBusinessInput): Promise<Business> {
   return apiFetch<Business>('/businesses', { method: 'POST', body: input });
