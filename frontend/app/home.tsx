@@ -16,7 +16,8 @@ import {
   saveRequirement,
   unsaveRequirement,
 } from '../lib/api/requirements';
-import { getBusiness } from '../lib/api/businesses';
+import { getBusinesses } from '../lib/api/businesses';
+import { getMyQuotations } from '../lib/api/quotations';
 import type { Business, BusinessId, Requirement } from '../lib/types';
 
 interface HomeData {
@@ -26,6 +27,8 @@ interface HomeData {
   myRequirements: Requirement[];
   recentlyClosed: Requirement[];
   savedIds: Set<string>;
+  /** Requests the viewer has a live (not withdrawn) quotation on. */
+  quotedIds: Set<string>;
   requirementBuyers: Record<BusinessId, FeedBuyer>;
 }
 
@@ -37,22 +40,23 @@ export default function HomeRoute() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [me, requirements, myRequirements, recentlyClosed, saved] = await Promise.all([
+      const [me, requirements, myRequirements, recentlyClosed, saved, mine] = await Promise.all([
         getMe(),
         listRequirements(),
         listMyRequirements(),
         listRecentlyClosed(),
         listSavedRequirements(),
+        getMyQuotations(),
       ]);
       const buyerIds = Array.from(new Set([...requirements, ...recentlyClosed].map((r) => r.buyerId)));
-      const buyers = await Promise.all(buyerIds.map((id) => getBusiness(id)));
       setData({
         viewer: me.business,
         requirements,
         myRequirements,
         recentlyClosed,
         savedIds: new Set(saved.map((r) => r.id)),
-        requirementBuyers: Object.fromEntries(buyers.map((b) => [b.id, b])),
+        quotedIds: new Set(mine.quotations.filter((q) => q.status !== 'WITHDRAWN').map((q) => q.requirementId)),
+        requirementBuyers: await getBusinesses(buyerIds),
       });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load your home feed.');
@@ -122,6 +126,7 @@ export default function HomeRoute() {
       messageThreads={[]}
       messagesByThread={{}}
       savedIds={data.savedIds}
+      quotedIds={data.quotedIds}
       onToggleSave={toggleSave}
       onManageRequirements={() => router.push('/requirements')}
       onPostRequirement={() => router.push('/post-requirement')}

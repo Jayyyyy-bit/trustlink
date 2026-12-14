@@ -296,6 +296,28 @@ businessesRouter.patch('/me', authenticate, async (req, res) => {
   res.json(toBusiness(rows[0] as BusinessRow));
 });
 
+// GET /businesses?ids=a,b,c — public profiles for several businesses in one call, so a screen
+// listing requests doesn't make one request per buyer. Same public columns as GET /:id; ids
+// that don't exist are simply absent from the result. Registered before /:id.
+const MAX_BATCH_IDS = 100;
+businessesRouter.get('/', authenticate, async (req, res) => {
+  const raw = req.query.ids;
+  if (typeof raw !== 'string' || raw.trim() === '') {
+    res.status(400).json({ error: 'ids is required (comma-separated business ids)' });
+    return;
+  }
+  const ids = Array.from(new Set(raw.split(',').map((s) => s.trim()).filter(Boolean)));
+  if (ids.length > MAX_BATCH_IDS) {
+    res.status(400).json({ error: `At most ${MAX_BATCH_IDS} ids per request` });
+    return;
+  }
+  const { rows } = await pool.query<BusinessRow>(
+    `SELECT ${PUBLIC_BUSINESS_COLUMNS} FROM businesses WHERE id = ANY($1::text[])`,
+    [ids],
+  );
+  res.json(rows.map(toBusiness));
+});
+
 businessesRouter.get('/:id', authenticate, async (req, res) => {
   const { rows } = await pool.query<BusinessRow>(
     `SELECT ${PUBLIC_BUSINESS_COLUMNS} FROM businesses WHERE id = $1`,

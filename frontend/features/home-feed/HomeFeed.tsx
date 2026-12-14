@@ -68,11 +68,13 @@ export interface HomeFeedProps {
   savedIds?: ReadonlySet<string>;
   /** Called with the new state: true to save, false to remove. */
   onToggleSave?: (requirementId: string, save: boolean) => void;
+  /** Ids of the requests the viewer already has a live quotation on. */
+  quotedIds?: ReadonlySet<string>;
 }
 
 /* ─── Shared state hook ─────────────────────────────── */
 
-const NO_SAVED: ReadonlySet<string> = new Set();
+const NO_IDS: ReadonlySet<string> = new Set();
 
 function useHomeFeed(props: HomeFeedProps) {
   const { requirements } = props;
@@ -83,8 +85,8 @@ function useHomeFeed(props: HomeFeedProps) {
   }, []);
 
   const [categoryFilter, setCategoryFilter] = useState('All');
-  const saved: ReadonlySet<string> = props.savedIds ?? NO_SAVED;
-  const [sessionQuoted, setSessionQuoted] = useState<Set<string>>(new Set());
+  const saved: ReadonlySet<string> = props.savedIds ?? NO_IDS;
+  const quoted: ReadonlySet<string> = props.quotedIds ?? NO_IDS;
 
   const categoryNames = Array.from(new Set(requirements.map((r) => r.category)));
   const categories = ['All', ...categoryNames].map((name) => ({
@@ -97,11 +99,6 @@ function useHomeFeed(props: HomeFeedProps) {
   const resultLabel = `${filtered.length} Open · ${matchedCount} Matched to You`;
 
   const toggleSave = (id: string) => props.onToggleSave?.(id, !saved.has(id));
-
-  const submitQuotation = (id: string) => {
-    setSessionQuoted((prev) => new Set(prev).add(id));
-    props.onSubmitQuotation?.(id);
-  };
 
   const closingSoon = requirements
     .map((r) => ({ requirement: r, ...formatCompactCountdown(r.closingAt, now) }))
@@ -117,9 +114,8 @@ function useHomeFeed(props: HomeFeedProps) {
     filtered,
     resultLabel,
     saved,
-    sessionQuoted,
+    quoted,
     toggleSave,
-    submitQuotation,
     closingSoon,
   };
 }
@@ -151,9 +147,9 @@ function PhoneHomeFeed(props: HomeFeedProps) {
               buyer={requirementBuyers[r.buyerId]}
               now={st.now}
               saved={st.saved.has(r.id)}
-              quoted={st.sessionQuoted.has(r.id)}
+              quoted={st.quoted.has(r.id)}
               onToggleSave={() => st.toggleSave(r.id)}
-              onSubmitQuotation={() => st.submitQuotation(r.id)}
+              onSubmitQuotation={() => props.onSubmitQuotation?.(r.id)}
               onSelect={() => props.onSelectRequirement?.(r.id)}
             />
           ))}
@@ -276,9 +272,9 @@ function WideHomeFeed(props: HomeFeedProps) {
                   buyer={requirementBuyers[r.buyerId]}
                   now={st.now}
                   saved={st.saved.has(r.id)}
-                  quoted={st.sessionQuoted.has(r.id)}
+                  quoted={st.quoted.has(r.id)}
                   onToggleSave={() => st.toggleSave(r.id)}
-                  onSubmitQuotation={() => st.submitQuotation(r.id)}
+                  onSubmitQuotation={() => props.onSubmitQuotation?.(r.id)}
                   onSelect={() => props.onSelectRequirement?.(r.id)}
                 />
               ))}
