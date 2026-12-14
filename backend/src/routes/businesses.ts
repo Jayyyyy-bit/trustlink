@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth';
 import { pool } from '../db/pool';
+import { requiredDocumentTypes } from '../lib/documents';
 import { refreshBusinessEmbeddings } from '../lib/embeddings';
 import type { Business, BusinessType } from '../types';
 
@@ -169,6 +170,19 @@ businessesRouter.post('/', authenticate, async (req, res) => {
     return;
   }
 
+  // Onboarding uploads the verification documents first (src/routes/documents.ts), so they
+  // must already be there: DTI (sole proprietorship) or SEC, and BIR.
+  const required = requiredDocumentTypes(businessType as BusinessType);
+  const { rows: uploaded } = await pool.query<{ document_type: string }>(
+    'SELECT document_type FROM business_documents WHERE account_id = $1 AND business_id IS NULL',
+    [req.accountId],
+  );
+  const missingDocuments = required.filter((t) => !uploaded.some((u) => u.document_type === t));
+  if (missingDocuments.length > 0) {
+    res.status(400).json({ error: `Upload your ${missingDocuments.join(' and ')} certificate before submitting` });
+    return;
+  }
+
   const id = randomUUID();
   const memberSinceYear = new Date().getFullYear();
 
@@ -205,6 +219,14 @@ businessesRouter.post('/', authenticate, async (req, res) => {
     }
 
     await client.query('UPDATE accounts SET business_id = $1 WHERE id = $2', [id, req.accountId]);
+
+    // Keep the required documents and the optional Mayor's permit; drop anything else
+    // uploaded along the way (e.g. a DTI certificate, if the business type changed to SEC).
+    await client.query(
+      "UPDATE business_documents SET business_id = $1 WHERE account_id = $2 AND business_id IS NULL AND document_type = ANY($3)",
+      [id, req.accountId, [...required, 'MAYORS_PERMIT']],
+    );
+    await client.query('DELETE FROM business_documents WHERE account_id = $1 AND business_id IS NULL', [req.accountId]);
 
     await client.query('COMMIT');
 

@@ -6,6 +6,7 @@ import express, { type Express } from 'express';
 import { corsOptions } from './lib/session-transport';
 import { authRouter } from './routes/auth';
 import { businessesRouter } from './routes/businesses';
+import { documentsRouter } from './routes/documents';
 import { meRouter } from './routes/me';
 import { requirementsRouter } from './routes/requirements';
 import { quotationsRouter } from './routes/quotations';
@@ -20,6 +21,8 @@ export function createApp(): Express {
   // Every route mounted below applies `authenticate` (and, where noted, `requireVerifiedBusiness`)
   // itself, per-route, in src/routes/*.ts.
   app.use('/me', meRouter);
+  // Before businessesRouter, whose GET /:id would otherwise take "documents" for an id.
+  app.use('/businesses/documents', documentsRouter);
   app.use('/businesses', businessesRouter);
   app.use('/requirements', requirementsRouter);
   app.use('/quotations', quotationsRouter);

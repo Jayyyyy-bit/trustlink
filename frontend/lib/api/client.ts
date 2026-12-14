@@ -147,13 +147,12 @@ async function renewSession(): Promise<string> {
   }
 }
 
-export async function apiFetch<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-  if (options.skipAuth) return rawRequest<T>(path, options, null);
-
+/** Runs `send` with the access token, renewing the session once if it is refused. */
+async function withSession<T>(send: (accessToken: string | null) => Promise<T>): Promise<T> {
   const storedToken = await getAccessToken();
   if (storedToken) {
     try {
-      return await rawRequest<T>(path, options, storedToken);
+      return await send(storedToken);
     } catch (err) {
       if (!isUnauthorized(err)) throw err;
     }
@@ -161,9 +160,69 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
 
   const newToken = await renewSession();
   try {
-    return await rawRequest<T>(path, options, newToken);
+    return await send(newToken);
   } catch (err) {
     // Refused even with a brand-new token, e.g. the account no longer exists.
     throw isUnauthorized(err) ? await endSession() : err;
   }
+}
+
+export async function apiFetch<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  if (options.skipAuth) return rawRequest<T>(path, options, null);
+  return withSession((token) => rawRequest<T>(path, options, token));
+}
+
+// fetch can't report how much of a request body has gone out, so uploads use XMLHttpRequest.
+function uploadRequest<T>(
+  path: string,
+  body: Blob,
+  contentType: string,
+  accessToken: string | null,
+  onProgress: (fraction: number) => void,
+  signal: AbortSignal,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${BASE_URL}${path}`);
+    xhr.setRequestHeader('Content-Type', contentType);
+    if (IS_WEB) xhr.setRequestHeader('X-TrustLink-Client', 'web');
+    if (accessToken) xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
+    };
+    xhr.onload = () => {
+      let data: { error?: unknown } | null = null;
+      try {
+        data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        // Not JSON (e.g. a proxy's error page): fall through to the generic message below.
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data as T);
+      } else {
+        reject(new ApiError(xhr.status, typeof data?.error === 'string' ? data.error : `Request failed with status ${xhr.status}`));
+      }
+    };
+    xhr.onerror = () => reject(new Error('Network request failed'));
+    xhr.onabort = () => reject(new DOMException('Upload cancelled', 'AbortError'));
+
+    if (signal.aborted) {
+      reject(new DOMException('Upload cancelled', 'AbortError'));
+      return;
+    }
+    signal.addEventListener('abort', () => xhr.abort(), { once: true });
+    xhr.send(body);
+  });
+}
+
+/** POSTs a file as the raw request body, reporting progress from 0 to 1. */
+export function apiUpload<T>(
+  path: string,
+  body: Blob,
+  contentType: string,
+  onProgress: (fraction: number) => void,
+  signal: AbortSignal,
+): Promise<T> {
+  return withSession((token) => uploadRequest<T>(path, body, contentType, token, onProgress, signal));
 }

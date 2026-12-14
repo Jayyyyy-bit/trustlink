@@ -106,6 +106,18 @@ UPDATE businesses SET credibility_status = 'VERIFIED', credibility_verified_at =
 WHERE id = '<business id>';
 ```
 
+### Verification documents
+
+Documents are for the verifying team only. No route returns their content — not to the
+owner, not on a profile — and the `business_documents` table is joined into no response. To
+review one, read it from the database (`content` is `bytea`; `filename` and `mime_type`
+say what it is). There is no reviewer role or screen yet.
+
+The bytes are stored in Postgres, in `business_documents` (migration 005), because Neon
+has no object storage. That is fine at this scale (10 MB cap, at most four per business);
+if volume grows, move `content` to S3-compatible storage and keep this table's metadata.
+Uploads by accounts that never finish onboarding are not cleaned up yet.
+
 ## Core routes
 
 All of the below sit behind `authenticate`; routes marked (verified) also require
@@ -115,6 +127,14 @@ All of the below sit behind `authenticate`; routes marked (verified) also requir
   calling account (`PENDING`). 409 if the account already has one. Writes no
   ledger entry — the ledger only records marketplace activity, not account
   administration.
+- `POST /businesses/documents?type=&filename=` — upload one verification document
+  (`DTI`, `SEC`, `BIR` or `MAYORS_PERMIT`) from onboarding. The body is the file itself,
+  sent with its own `Content-Type` (PDF, JPEG, PNG, WebP or HEIC), at most 10 MB; the bytes
+  are checked against the claimed type. Replaces an earlier upload of the same type.
+  `GET /businesses/documents` lists what's uploaded (metadata only) and
+  `DELETE /businesses/documents/:type` removes one before submitting. After
+  `POST /businesses` they are final. `POST /businesses` itself returns 400 unless the
+  required ones are there: DTI for a sole proprietorship, SEC otherwise, plus BIR.
 - `POST /requirements` (verified) — creates and publishes a requirement in one
   step: sets `status = OPEN`, stamps `published_at`, and appends a
   `REQUIREMENT_PUBLISHED` ledger entry.
