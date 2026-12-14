@@ -58,12 +58,18 @@ export function computeLedgerHash(
   previousHash: string | null,
   entry: { type: LedgerEntryType; subjectId: string; payload: JsonValue },
 ): string {
-  const canonicalPayload = canonicalize({
-    type: entry.type,
-    subjectId: entry.subjectId,
-    payload: entry.payload,
-  });
-  return createHash('sha256').update(previousHash ?? '').update(canonicalPayload).digest('hex');
+  return hashCanonical(previousHash, canonicalEntry(entry));
+}
+
+/** The exact text that is hashed (and stored in ledger_entries.payload): the entry's type,
+ *  subject and payload, keys sorted. */
+export function canonicalEntry(entry: { type: LedgerEntryType; subjectId: string; payload: JsonValue }): string {
+  return canonicalize({ type: entry.type, subjectId: entry.subjectId, payload: entry.payload });
+}
+
+/** sha256(previousHash + canonicalText). Verification recomputes this from the stored text. */
+export function hashCanonical(previousHash: string | null, canonicalText: string): string {
+  return createHash('sha256').update(previousHash ?? '').update(canonicalText).digest('hex');
 }
 
 export function toLedgerEntry(row: LedgerEntryRow): LedgerEntry {
@@ -113,15 +119,16 @@ export async function appendLedgerEntry(
     );
     const previousHash = previousRows[0]?.hash ?? null;
 
-    const hash = computeLedgerHash(previousHash, input);
+    const canonicalText = canonicalEntry(input);
+    const hash = hashCanonical(previousHash, canonicalText);
 
     const id = randomUUID();
 
     const { rows } = await client.query<LedgerEntryRow>(
-      `INSERT INTO ledger_entries (id, type, subject_id, hash, previous_hash)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO ledger_entries (id, type, subject_id, hash, previous_hash, payload)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id, sequence, type, subject_id, hash, previous_hash, created_at`,
-      [id, input.type, input.subjectId, hash, previousHash],
+      [id, input.type, input.subjectId, hash, previousHash, canonicalText],
     );
 
     if (ownsTransaction) {

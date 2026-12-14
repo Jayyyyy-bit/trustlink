@@ -4,7 +4,7 @@
 // no member-since, no headline. The header band below is decorative chrome only:
 // it has no backing field, so unlike every other section here it is never editable.
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View, Text, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { color, font, fontSize, space, radius, layout, breakpoint } from '../../components/ui/tokens';
 import { AvatarChip, initials } from '../../components/ui/AvatarChip';
@@ -60,6 +60,8 @@ interface OwnerProps {
   /** Persist the change. If it rejects, the edit is rolled back and the message is shown. */
   onSave?: (next: Business) => void | Promise<void>;
   onPreview?: () => void;
+  /** Shown under the owner bar, e.g. what to do about a rejected verification. */
+  notice?: ReactNode;
 }
 
 interface PreviewProps {
@@ -121,6 +123,7 @@ export default function BusinessProfile(props: BusinessProfileProps) {
     <ScrollView style={styles.root} contentContainerStyle={styles.scrollContent}>
       <View style={[styles.page, isWide ? styles.pageWide : null]}>
         {isOwner && <OwnerBar onPreview={onPreview} />}
+        {props.state === 'OWNER' && props.notice}
         {props.state === 'PREVIEW' && <PreviewBar onExit={onExitPreview} />}
 
         <View style={[styles.columns, isWide ? styles.columnsWide : null]}>

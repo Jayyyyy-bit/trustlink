@@ -8,18 +8,21 @@
 // reads the table except POST /businesses, which attaches the rows to the new business.
 //
 // The upload happens before the business exists (the business is created on submit), so a
-// document belongs to the account first. Once the business exists it is final: the
-// routes here refuse to change it.
+// document belongs to the account first. Once the business exists it is final, with one
+// exception: a REJECTED business may replace its documents (and then resubmit, see
+// POST /businesses/resubmit). Nothing else about them can change.
 
 import { createHash, randomUUID } from 'node:crypto';
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
 import { authenticate } from '../middleware/auth';
+import type { BusinessType } from '../types';
 import { pool } from '../db/pool';
 import {
   cleanFilename,
   DOCUMENT_MIME_TYPES,
   DOCUMENT_TYPES,
   matchesMimeType,
+  requiredDocumentTypes,
   MAX_DOCUMENT_BYTES,
   type DocumentMimeType,
   type DocumentType,
@@ -87,15 +90,27 @@ documentsRouter.get('/', authenticate, async (req, res) => {
 // POST /businesses/documents?type=BIR&filename=bir.pdf — body is the file. Replaces any
 // earlier upload of the same type.
 documentsRouter.post('/', authenticate, readFile, async (req, res) => {
-  if (req.businessId) {
-    res.status(409).json({ error: 'Your documents were already submitted' });
-    return;
-  }
-
   const { type, filename } = req.query;
   if (!isDocumentType(type)) {
     res.status(400).json({ error: `type must be one of ${DOCUMENT_TYPES.join(', ')}` });
     return;
+  }
+
+  // An account with a business may only replace documents while that business is rejected.
+  if (req.businessId) {
+    const { rows: own } = await pool.query<{ credibility_status: string; business_type: BusinessType }>(
+      'SELECT credibility_status, business_type FROM businesses WHERE id = $1',
+      [req.businessId],
+    );
+    const business = own[0];
+    if (!business || business.credibility_status !== 'REJECTED') {
+      res.status(409).json({ error: 'Your documents were already submitted' });
+      return;
+    }
+    if (![...requiredDocumentTypes(business.business_type), 'MAYORS_PERMIT'].includes(type)) {
+      res.status(400).json({ error: 'That document is not one this business needs' });
+      return;
+    }
   }
   const name = typeof filename === 'string' ? cleanFilename(filename) : '';
   if (!name) {
@@ -119,14 +134,14 @@ documentsRouter.post('/', authenticate, readFile, async (req, res) => {
   }
 
   const { rows } = await pool.query<DocumentMetadataRow>(
-    `INSERT INTO business_documents (id, account_id, document_type, filename, mime_type, size_bytes, sha256, content)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    `INSERT INTO business_documents (id, account_id, document_type, filename, mime_type, size_bytes, sha256, content, business_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      ON CONFLICT (account_id, document_type) DO UPDATE
        SET id = EXCLUDED.id, filename = EXCLUDED.filename, mime_type = EXCLUDED.mime_type,
            size_bytes = EXCLUDED.size_bytes, sha256 = EXCLUDED.sha256, content = EXCLUDED.content,
            uploaded_at = now()
      RETURNING ${METADATA_COLUMNS}`,
-    [randomUUID(), req.accountId, type, name, mime, body.length, createHash('sha256').update(body).digest('hex'), body],
+    [randomUUID(), req.accountId, type, name, mime, body.length, createHash('sha256').update(body).digest('hex'), body, req.businessId ?? null],
   );
   res.status(201).json(toMetadata(rows[0] as DocumentMetadataRow));
 });

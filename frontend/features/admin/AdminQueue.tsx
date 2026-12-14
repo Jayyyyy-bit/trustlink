@@ -1,13 +1,15 @@
 // features/admin/AdminQueue.tsx
 // The verification list: pending businesses waiting to be checked (newest first), plus the ones
-// already approved or rejected so a decision can be looked up again.
+// already approved or rejected so a decision can be looked up again. Each row says who it is, what
+// state it is in and how long it has been waiting, and the whole row is the tap target.
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { color, font, fontSize, lineHeight, radius, space } from '../../components/ui/tokens';
+import { ChevronRight } from 'lucide-react-native';
+import { color, font, fontSize, iconSize, layout, lineHeight, radius, space } from '../../components/ui/tokens';
 import { plural } from '../../lib/plural';
 import type { QueueItem } from '../../lib/api/admin';
 import { businessTypeLabel } from '../business-profile/format';
 import { formatDateTime } from './format';
-import { AdminPage } from './ui';
+import { AdminPage, Segmented } from './ui';
 
 export type ReviewTab = 'PENDING' | 'VERIFIED' | 'REJECTED';
 
@@ -22,6 +24,14 @@ const EMPTY: Record<ReviewTab, { title: string; body: string }> = {
   VERIFIED: { title: 'Nothing approved yet', body: 'Businesses you approve are listed here.' },
   REJECTED: { title: 'Nothing rejected', body: 'Businesses you reject are listed here with the reason.' },
 };
+
+/** "Waiting 3 days", "Waiting 5 hours". */
+function waitingLabel(iso: string): string {
+  const hours = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 3600000));
+  if (hours < 1) return 'Waiting less than an hour';
+  if (hours < 48) return `Waiting ${plural(hours, 'hour')}`;
+  return `Waiting ${plural(Math.floor(hours / 24), 'day')}`;
+}
 
 export default function AdminQueue({
   items,
@@ -45,19 +55,7 @@ export default function AdminQueue({
           : `${plural(items.length, 'business', 'businesses')}, most recent submission first.`
       }
     >
-      <View style={styles.tabs}>
-        {TABS.map((t) => (
-          <Pressable
-            key={t.key}
-            onPress={() => onChangeTab(t.key)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: t.key === tab }}
-            style={[styles.tab, t.key === tab ? styles.tabOn : null]}
-          >
-            <Text style={[styles.tabLabel, t.key === tab ? styles.tabLabelOn : null]}>{t.label}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <Segmented value={tab} onChange={onChangeTab} options={TABS.map((t) => ({ key: t.key, label: t.label }))} />
 
       {items.length === 0 ? (
         <View style={styles.empty}>
@@ -66,25 +64,36 @@ export default function AdminQueue({
         </View>
       ) : (
         <View style={styles.list}>
-          {items.map((b) => (
-            <Pressable
-              key={b.id}
-              onPress={() => onOpen(b.id)}
-              accessibilityRole="link"
-              style={({ pressed }) => [styles.row, pressed ? styles.rowPressed : null]}
-            >
-              <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
-                <Text style={styles.name} numberOfLines={2}>{b.registeredName}</Text>
-                <Text style={styles.meta}>
-                  {businessTypeLabel(b.businessType)} · {b.category} · {b.city}
-                </Text>
-              </View>
-              <View style={styles.right}>
-                <Text style={styles.submitted}>{formatDateTime(decided && b.reviewedAt ? b.reviewedAt : b.submittedAt)}</Text>
-                <Text style={styles.docs}>{decided ? (tab === 'VERIFIED' ? 'approved' : 'rejected') : plural(b.documentCount, 'document')}</Text>
-              </View>
-            </Pressable>
-          ))}
+          {items.map((b, i) => {
+            const approved = tab === 'VERIFIED';
+            const when = decided && b.reviewedAt ? b.reviewedAt : b.submittedAt;
+            return (
+              <Pressable
+                key={b.id}
+                onPress={() => onOpen(b.id)}
+                accessibilityRole="link"
+                accessibilityLabel={`${b.registeredName}, ${decided ? (approved ? 'approved' : 'rejected') : 'pending'}. Open review.`}
+                style={({ pressed }) => [styles.row, i === items.length - 1 ? styles.rowLast : null, pressed ? styles.rowPressed : null]}
+              >
+                <View style={styles.main}>
+                  <Text style={styles.name} numberOfLines={2}>{b.registeredName}</Text>
+                  {b.previouslyRejected && <Text style={styles.resub}>Resubmission · rejected before</Text>}
+                  <Text style={styles.meta} numberOfLines={2}>
+                    {businessTypeLabel(b.businessType)} · {b.category} · {b.city}
+                  </Text>
+                </View>
+                <View style={styles.status}>
+                  <Text style={[styles.statusLabel, decided ? { color: approved ? color.primary : color.danger } : null]}>
+                    {decided ? (approved ? 'Approved' : 'Rejected') : waitingLabel(b.submittedAt)}
+                  </Text>
+                  <Text style={styles.statusMeta}>
+                    {decided ? formatDateTime(when) : `${plural(b.documentCount, 'document')} · ${formatDateTime(when)}`}
+                  </Text>
+                </View>
+                <ChevronRight size={iconSize.md} color={color.inkFaint} strokeWidth={1.75} />
+              </Pressable>
+            );
+          })}
         </View>
       )}
     </AdminPage>
@@ -92,20 +101,18 @@ export default function AdminQueue({
 }
 
 const styles = StyleSheet.create({
-  tabs: { flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' },
-  tab: { borderWidth: 1, borderColor: color.border, borderRadius: radius.pill, paddingHorizontal: space.lg, paddingVertical: space.xs },
-  tabOn: { borderColor: color.primaryBorder, backgroundColor: color.primaryFaint },
-  tabLabel: { fontFamily: font.bodyMedium, fontSize: fontSize.sm, color: color.inkMuted },
-  tabLabelOn: { color: color.primary },
-  list: { borderWidth: 1, borderColor: color.border, borderRadius: radius.lg, backgroundColor: color.surface, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingHorizontal: space.lg, paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: color.borderFaint },
+  list: { borderWidth: 1, borderColor: color.border, borderRadius: radius.xl, backgroundColor: color.surface, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.md, minHeight: layout.minTouchTarget, paddingHorizontal: space.xl, paddingVertical: space.lg, borderBottomWidth: 1, borderBottomColor: color.borderFaint },
+  rowLast: { borderBottomWidth: 0 },
   rowPressed: { backgroundColor: color.surfaceSunken },
+  main: { flex: 1, flexBasis: 220, minWidth: 0, gap: space.xs },
   name: { fontFamily: font.bodySemi, fontSize: fontSize.md, lineHeight: lineHeight.md, color: color.ink },
-  meta: { fontFamily: font.body, fontSize: fontSize.sm, color: color.inkMuted },
-  right: { alignItems: 'flex-end', gap: space.xs },
-  submitted: { fontFamily: font.mono, fontSize: fontSize.sm, color: color.ink },
-  docs: { fontFamily: font.mono, fontSize: fontSize.micro, color: color.primary },
-  empty: { borderWidth: 1, borderColor: color.border, borderStyle: 'dashed', borderRadius: radius.sm, paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.xs },
-  emptyTitle: { fontFamily: font.bodySemi, fontSize: fontSize.base, color: color.ink },
-  emptyBody: { fontFamily: font.body, fontSize: fontSize.sm, lineHeight: lineHeight.sm, color: color.inkMuted },
+  resub: { fontFamily: font.monoMedium, fontSize: fontSize.micro, lineHeight: lineHeight.micro, color: color.danger },
+  meta: { fontFamily: font.body, fontSize: fontSize.sm, lineHeight: lineHeight.sm, color: color.inkMuted },
+  status: { alignItems: 'flex-end', gap: space.xs },
+  statusLabel: { fontFamily: font.bodySemi, fontSize: fontSize.sm, color: color.ink },
+  statusMeta: { fontFamily: font.mono, fontSize: fontSize.micro, lineHeight: lineHeight.micro, color: color.inkFaint },
+  empty: { borderWidth: 1, borderColor: color.border, borderStyle: 'dashed', borderRadius: radius.xl, paddingHorizontal: space.xl, paddingVertical: space.xxl, gap: space.xs },
+  emptyTitle: { fontFamily: font.bodySemi, fontSize: fontSize.md, color: color.ink },
+  emptyBody: { fontFamily: font.body, fontSize: fontSize.base, lineHeight: lineHeight.base, color: color.inkMuted },
 });

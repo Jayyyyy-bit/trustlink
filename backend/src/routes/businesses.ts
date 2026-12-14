@@ -226,6 +226,7 @@ businessesRouter.post('/', authenticate, async (req, res) => {
     }
 
     await client.query('UPDATE accounts SET business_id = $1 WHERE id = $2', [id, req.accountId]);
+    await client.query("INSERT INTO business_submissions (id, business_id, kind) VALUES ($1, $2, 'INITIAL')", [randomUUID(), id]);
 
     // Keep the required documents and the optional Mayor's permit; drop anything else
     // uploaded along the way (e.g. a DTI certificate, if the business type changed to one registered with the SEC or CDA).
@@ -323,6 +324,95 @@ businessesRouter.patch('/me', authenticate, async (req, res) => {
     req.businessId,
   ]);
   res.json(toBusiness(rows[0] as BusinessRow));
+});
+
+// GET /businesses/me/verification — where the caller's own verification stands. For a rejected
+// business this is the reason it was rejected, which only the business itself ever sees, and
+// whether it has replaced a document since (the condition for resubmitting).
+businessesRouter.get('/me/verification', authenticate, async (req, res) => {
+  if (!req.businessId) {
+    res.status(404).json({ error: 'Account has no business' });
+    return;
+  }
+  const { rows } = await pool.query<{ credibility_status: string; credibility_rejection_reason: string | null; reviewed_at: Date | null; replaced: string }>(
+    `SELECT b.credibility_status, b.credibility_rejection_reason, b.reviewed_at,
+            (SELECT count(*) FROM business_documents d WHERE d.business_id = b.id AND (b.reviewed_at IS NULL OR d.uploaded_at > b.reviewed_at)) AS replaced
+     FROM businesses b WHERE b.id = $1`,
+    [req.businessId],
+  );
+  const row = rows[0];
+  if (!row) {
+    res.status(404).json({ error: 'Account has no business' });
+    return;
+  }
+  const rejected = row.credibility_status === 'REJECTED';
+  res.json({
+    status: row.credibility_status,
+    rejectionReason: rejected ? row.credibility_rejection_reason : null,
+    rejectedAt: rejected && row.reviewed_at ? row.reviewed_at.toISOString() : null,
+    documentsReplacedSinceRejection: rejected ? Number(row.replaced) : 0,
+    canResubmit: rejected && Number(row.replaced) > 0,
+  });
+});
+
+// POST /businesses/resubmit — a rejected business, having replaced the documents that were wrong,
+// goes back to PENDING and into the admin queue. The earlier rejection stays in admin_audit_log
+// (append-only) and the resubmission is a new row in business_submissions; nothing is overwritten.
+businessesRouter.post('/resubmit', authenticate, async (req, res) => {
+  if (!req.businessId) {
+    res.status(404).json({ error: 'Account has no business' });
+    return;
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query<{ credibility_status: string; business_type: BusinessType; reviewed_at: Date | null }>(
+      'SELECT credibility_status, business_type, reviewed_at FROM businesses WHERE id = $1 FOR UPDATE',
+      [req.businessId],
+    );
+    const business = rows[0];
+    if (!business) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: 'Account has no business' });
+      return;
+    }
+    if (business.credibility_status !== 'REJECTED') {
+      await client.query('ROLLBACK');
+      res.status(409).json({ error: 'Only a rejected business can be resubmitted' });
+      return;
+    }
+    const { rows: docs } = await client.query<{ document_type: string; uploaded_at: Date }>(
+      'SELECT document_type, uploaded_at FROM business_documents WHERE business_id = $1',
+      [req.businessId],
+    );
+    const missing = requiredDocumentTypes(business.business_type).filter((t) => !docs.some((d) => d.document_type === t));
+    if (missing.length > 0) {
+      await client.query('ROLLBACK');
+      res.status(400).json({ error: `Upload your ${missing.join(' and ')} certificate before resubmitting` });
+      return;
+    }
+    if (business.reviewed_at && !docs.some((d) => d.uploaded_at > (business.reviewed_at as Date))) {
+      await client.query('ROLLBACK');
+      res.status(409).json({ error: 'Replace at least one document before resubmitting' });
+      return;
+    }
+    const { rows: updated } = await client.query<{ submitted_at: Date }>(
+      `UPDATE businesses
+       SET credibility_status = 'PENDING', submitted_at = now(), credibility_rejection_reason = NULL,
+           reviewed_at = NULL, reviewed_by = NULL
+       WHERE id = $1 AND credibility_status = 'REJECTED'
+       RETURNING submitted_at`,
+      [req.businessId],
+    );
+    await client.query("INSERT INTO business_submissions (id, business_id, kind) VALUES ($1, $2, 'RESUBMISSION')", [randomUUID(), req.businessId]);
+    await client.query('COMMIT');
+    res.json({ status: 'PENDING', submittedAt: (updated[0] as { submitted_at: Date }).submitted_at.toISOString() });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 });
 
 // GET /businesses?ids=a,b,c — public profiles for several businesses in one call, so a screen

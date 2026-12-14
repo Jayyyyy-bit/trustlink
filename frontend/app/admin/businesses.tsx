@@ -1,27 +1,20 @@
 // app/admin/businesses.tsx
-// Every business on the platform, searchable by name and filterable by verification status.
-// Read-only: opening one shows the same record the verification screen does.
+// Every business on the platform. Counts by status on top (live), then search and a status filter,
+// then the list. Read-only: opening one shows the same record the verification screen does.
 import { useEffect, useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
-import { color, font, fontSize, lineHeight, radius, space } from '../../components/ui/tokens';
+import { ChevronRight, Search } from 'lucide-react-native';
+import { color, font, fontSize, iconSize, layout, lineHeight, radius, space } from '../../components/ui/tokens';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { SkeletonBlock } from '../../components/ui/Skeleton';
-import { AdminPage } from '../../features/admin/ui';
+import { AdminPage, Segmented, StatusChip } from '../../features/admin/ui';
+import { KpiTile } from '../../features/admin/charts';
 import { formatDay } from '../../features/admin/format';
-import { businessStatusLabel } from '../../features/business-profile/format';
-import { businessTypeLabel } from '../../features/business-profile/format';
-import { listBusinesses, type DirectoryStatus, type QueueItem } from '../../lib/api/admin';
+import { businessStatusLabel, businessTypeLabel } from '../../features/business-profile/format';
+import { getDashboard, listBusinesses, type Dashboard, type DirectoryStatus, type QueueItem } from '../../lib/api/admin';
 import { ApiError } from '../../lib/api/client';
 import { plural } from '../../lib/plural';
-
-const FILTERS: { key: DirectoryStatus; label: string }[] = [
-  { key: 'ALL', label: 'All' },
-  { key: 'PENDING', label: 'Pending' },
-  { key: 'VERIFIED', label: 'Verified' },
-  { key: 'REJECTED', label: 'Rejected' },
-  { key: 'EXPIRED', label: 'Expired' },
-];
 
 export default function AdminBusinessesRoute() {
   const router = useRouter();
@@ -29,8 +22,14 @@ export default function AdminBusinessesRoute() {
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [items, setItems] = useState<QueueItem[] | null>(null);
+  const [counts, setCounts] = useState<Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+
+  // The counts are decoration; if they fail the list still works.
+  useEffect(() => {
+    getDashboard().then(setCounts, () => {});
+  }, [attempt]);
 
   // Search runs shortly after typing stops, so it isn't one request per keystroke.
   useEffect(() => {
@@ -54,31 +53,47 @@ export default function AdminBusinessesRoute() {
     };
   }, [status, query, attempt]);
 
+  const v = counts?.verification;
+  const pct = (n: number) => (counts && counts.businesses.total > 0 ? `${Math.round((n / counts.businesses.total) * 100)}% of all businesses` : ' ');
+  const withCount = (label: string, n: number | undefined) => (n === undefined ? label : `${label} ${n}`);
+
   return (
-    <AdminPage title="Businesses" subtitle={items ? `${plural(items.length, 'business', 'businesses')}${items.length === 200 ? ' (showing the first 200)' : ''}.` : undefined}>
-      <TextInput
-        value={text}
-        onChangeText={setText}
-        placeholder="Search by business name"
-        placeholderTextColor={color.inkFaint}
-        style={styles.search}
-        accessibilityLabel="Search businesses"
-      />
-      <View style={styles.tabs}>
-        {FILTERS.map((f) => (
-          <Pressable
-            key={f.key}
-            onPress={() => {
-              setItems(null);
-              setStatus(f.key);
-            }}
-            accessibilityRole="button"
-            accessibilityState={{ selected: f.key === status }}
-            style={[styles.tab, f.key === status ? styles.tabOn : null]}
-          >
-            <Text style={[styles.tabLabel, f.key === status ? styles.tabLabelOn : null]}>{f.label}</Text>
-          </Pressable>
-        ))}
+    <AdminPage title="Businesses" subtitle="Everyone who has signed up as a business, and where their verification stands.">
+      {counts && v && (
+        <View style={styles.row}>
+          <KpiTile label="Total" value={counts.businesses.total} hint={`${plural(counts.accounts.withoutBusiness, 'account')} still onboarding`} />
+          <KpiTile label="Verified" value={v.verified} hint={pct(v.verified)} tone="ok" />
+          <KpiTile label="Pending" value={v.pending} hint={pct(v.pending)} />
+          <KpiTile label="Rejected or expired" value={v.rejected + v.expired} hint={pct(v.rejected + v.expired)} tone={v.rejected + v.expired > 0 ? 'bad' : undefined} />
+        </View>
+      )}
+
+      <View style={styles.controls}>
+        <View style={styles.search}>
+          <Search size={iconSize.md} color={color.inkFaint} strokeWidth={1.75} />
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            placeholder="Search by business name"
+            placeholderTextColor={color.inkFaint}
+            style={styles.searchInput}
+            accessibilityLabel="Search businesses"
+          />
+        </View>
+        <Segmented
+          value={status}
+          onChange={(key) => {
+            setItems(null);
+            setStatus(key);
+          }}
+          options={[
+            { key: 'ALL', label: 'All' },
+            { key: 'PENDING', label: withCount('Pending', v?.pending) },
+            { key: 'VERIFIED', label: withCount('Verified', v?.verified) },
+            { key: 'REJECTED', label: withCount('Rejected', v?.rejected) },
+            { key: 'EXPIRED', label: withCount('Expired', v?.expired) },
+          ]}
+        />
       </View>
 
       {error ? (
@@ -91,28 +106,31 @@ export default function AdminBusinessesRoute() {
           <Text style={styles.emptyBody}>Try a different name or status.</Text>
         </View>
       ) : (
-        <View style={styles.list}>
-          {items.map((b) => (
-            <Pressable
-              key={b.id}
-              onPress={() => router.push({ pathname: '/admin/verification', params: { id: b.id } })}
-              accessibilityRole="link"
-              style={({ pressed }) => [styles.row, pressed ? { backgroundColor: color.surfaceSunken } : null]}
-            >
-              <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
-                <Text style={styles.name} numberOfLines={2}>{b.registeredName}</Text>
-                <Text style={styles.meta}>
-                  {businessTypeLabel(b.businessType)} · {b.category} · {b.city}
-                </Text>
-              </View>
-              <View style={styles.right}>
-                <Text style={[styles.status, b.status === 'VERIFIED' ? { color: color.primary } : b.status === 'REJECTED' || b.status === 'EXPIRED' ? { color: color.danger } : null]}>
-                  {businessStatusLabel(b.status)}
-                </Text>
-                <Text style={styles.date}>joined {formatDay(b.submittedAt)}</Text>
-              </View>
-            </Pressable>
-          ))}
+        <View>
+          <Text style={styles.count}>{`${plural(items.length, 'business', 'businesses')}${items.length === 200 ? ', showing the first 200' : ''}`}</Text>
+          <View style={styles.list}>
+            {items.map((b, i) => (
+              <Pressable
+                key={b.id}
+                onPress={() => router.push({ pathname: '/admin/verification', params: { id: b.id } })}
+                accessibilityRole="link"
+                accessibilityLabel={`${b.registeredName}, ${businessStatusLabel(b.status)}. Open record.`}
+                style={({ pressed }) => [styles.item, i === items.length - 1 ? { borderBottomWidth: 0 } : null, pressed ? { backgroundColor: color.surfaceSunken } : null]}
+              >
+                <View style={styles.main}>
+                  <Text style={styles.name} numberOfLines={2}>{b.registeredName}</Text>
+                  <Text style={styles.meta} numberOfLines={2}>
+                    {businessTypeLabel(b.businessType)} · {b.category} · {b.city}
+                  </Text>
+                </View>
+                <View style={styles.right}>
+                  <StatusChip status={b.status} label={businessStatusLabel(b.status)} />
+                  <Text style={styles.date}>joined {formatDay(b.submittedAt)}</Text>
+                </View>
+                <ChevronRight size={iconSize.md} color={color.inkFaint} strokeWidth={1.75} />
+              </Pressable>
+            ))}
+          </View>
         </View>
       )}
     </AdminPage>
@@ -120,20 +138,19 @@ export default function AdminBusinessesRoute() {
 }
 
 const styles = StyleSheet.create({
-  search: { borderWidth: 1, borderColor: color.border, borderRadius: radius.lg, backgroundColor: color.surface, paddingHorizontal: space.md, paddingVertical: space.md, fontFamily: font.body, fontSize: fontSize.base, color: color.ink },
-  tabs: { flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' },
-  tab: { borderWidth: 1, borderColor: color.border, borderRadius: radius.pill, paddingHorizontal: space.lg, paddingVertical: space.xs },
-  tabOn: { borderColor: color.primaryBorder, backgroundColor: color.primaryFaint },
-  tabLabel: { fontFamily: font.bodyMedium, fontSize: fontSize.sm, color: color.inkMuted },
-  tabLabelOn: { color: color.primary },
-  list: { borderWidth: 1, borderColor: color.border, borderRadius: radius.lg, backgroundColor: color.surface, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingHorizontal: space.lg, paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: color.borderFaint },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xl },
+  controls: { gap: space.md },
+  search: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: layout.minTouchTarget, borderWidth: 1, borderColor: color.border, borderRadius: radius.lg, backgroundColor: color.surface, paddingHorizontal: space.md },
+  searchInput: { flex: 1, paddingVertical: space.md, fontFamily: font.body, fontSize: fontSize.base, color: color.ink },
+  count: { fontFamily: font.mono, fontSize: fontSize.micro, color: color.inkFaint, marginBottom: space.sm },
+  list: { borderWidth: 1, borderColor: color.border, borderRadius: radius.xl, backgroundColor: color.surface, overflow: 'hidden' },
+  item: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.md, minHeight: layout.minTouchTarget, paddingHorizontal: space.xl, paddingVertical: space.lg, borderBottomWidth: 1, borderBottomColor: color.borderFaint },
+  main: { flex: 1, flexBasis: 220, minWidth: 0, gap: space.xs },
   name: { fontFamily: font.bodySemi, fontSize: fontSize.md, lineHeight: lineHeight.md, color: color.ink },
-  meta: { fontFamily: font.body, fontSize: fontSize.sm, color: color.inkMuted },
+  meta: { fontFamily: font.body, fontSize: fontSize.sm, lineHeight: lineHeight.sm, color: color.inkMuted },
   right: { alignItems: 'flex-end', gap: space.xs },
-  status: { fontFamily: font.bodySemi, fontSize: fontSize.sm, color: color.ink },
   date: { fontFamily: font.mono, fontSize: fontSize.micro, color: color.inkFaint },
-  empty: { borderWidth: 1, borderColor: color.border, borderStyle: 'dashed', borderRadius: radius.sm, paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.xs },
-  emptyTitle: { fontFamily: font.bodySemi, fontSize: fontSize.base, color: color.ink },
-  emptyBody: { fontFamily: font.body, fontSize: fontSize.sm, lineHeight: lineHeight.sm, color: color.inkMuted },
+  empty: { borderWidth: 1, borderColor: color.border, borderStyle: 'dashed', borderRadius: radius.xl, paddingHorizontal: space.xl, paddingVertical: space.xxl, gap: space.xs },
+  emptyTitle: { fontFamily: font.bodySemi, fontSize: fontSize.md, color: color.ink },
+  emptyBody: { fontFamily: font.body, fontSize: fontSize.base, lineHeight: lineHeight.base, color: color.inkMuted },
 });

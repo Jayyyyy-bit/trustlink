@@ -30,7 +30,7 @@ import { DocumentUploadRow, type DocumentSlot } from './DocumentUploadRow';
 const MAX_MB = MAX_DOCUMENT_BYTES / 1024 / 1024;
 
 /** The file the picker returned, read into memory and checked, or the reason it can't be used. */
-async function readPicked(asset: DocumentPicker.DocumentPickerAsset): Promise<PickedDocument | string> {
+export async function readPicked(asset: DocumentPicker.DocumentPickerAsset): Promise<PickedDocument | string> {
   const mimeType = resolveDocumentMimeType(asset.name, asset.mimeType);
   if (!mimeType) return `${asset.name} isn't a PDF or an image. Choose a ${ACCEPTED_DOCUMENT_HINT.split(',')[0]} file or a photo.`;
   if (asset.size !== undefined && asset.size > MAX_DOCUMENT_BYTES) {

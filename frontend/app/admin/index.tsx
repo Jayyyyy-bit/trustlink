@@ -1,144 +1,179 @@
 // app/admin/index.tsx
-// Admin dashboard: what needs attention (the verification queue), and headline counts for the
-// platform. Counts only.
+// Admin dashboard, real data only. Everything here comes from GET /admin/dashboard/metrics, which
+// counts rows on the server: nothing is estimated and nothing is sample data. A chart with nothing
+// to draw says so in a line instead of drawing an empty frame. The platform keeps no user-growth,
+// revenue or engagement data, so none is shown.
 import { useCallback, useState } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { color, font, fontSize, lineHeight, radius, space } from '../../components/ui/tokens';
+import { color, font, fontSize, lineHeight, space } from '../../components/ui/tokens';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { SkeletonBlock } from '../../components/ui/Skeleton';
 import { FeedButton } from '../../features/home-feed/components/FeedButton';
-import { AdminPage, Card, Figure } from '../../features/admin/ui';
-import { formatDateTime } from '../../features/admin/format';
-import { getDashboard, type Dashboard } from '../../lib/api/admin';
+import { ReleaseJobBanner } from '../../features/admin/ReleaseJobBanner';
+import { AdminPage, Figure, Panel, Segmented } from '../../features/admin/ui';
+import { ColumnChart, DonutChart, GroupedBars, KeyLegend, Legend, LineChart } from '../../features/admin/charts';
+import { getMetrics, type DashboardMetrics } from '../../lib/api/admin';
 import { ApiError } from '../../lib/api/client';
 import { plural } from '../../lib/plural';
 
-function waited(iso: string | null): string {
-  if (!iso) return '';
-  const hours = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 3600000));
-  if (hours < 1) return 'less than an hour';
-  if (hours < 48) return plural(hours, 'hour');
-  return plural(Math.floor(hours / 24), 'day');
-}
+type Range = 7 | 30 | 90;
+const RANGES: Range[] = [7, 30, 90];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-const OUTCOME: Record<string, string> = { VERIFIED: 'Approved', REJECTED: 'Rejected' };
+/** 'YYYY-MM-DD' (a UTC day) as 'Dec 14'. */
+const dayLabel = (iso: string) => `${MONTHS[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}`;
+
+function Empty({ children }: { children: string }) {
+  return <Text style={styles.empty}>{children}</Text>;
+}
 
 export default function AdminDashboardRoute() {
   const router = useRouter();
-  const [data, setData] = useState<Dashboard | null>(null);
+  const [data, setData] = useState<DashboardMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [range, setRange] = useState<Range>(30);
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      setData(await getDashboard());
+      setData(await getMetrics(range));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load the dashboard.');
     }
-  }, []);
+  }, [range]);
   useFocusEffect(
     useCallback(() => {
       load();
     }, [load]),
   );
 
+  const rangePicker = <Segmented value={range} onChange={setRange} options={RANGES.map((r) => ({ key: r, label: `${r} days` }))} />;
+
   if (error) {
     return (
-      <AdminPage title="Dashboard">
+      <AdminPage title="Dashboard" wide>
+        <ReleaseJobBanner />
         <ErrorState message={error} onRetry={load} />
       </AdminPage>
     );
   }
   if (!data) {
     return (
-      <AdminPage title="Dashboard">
-        <SkeletonBlock height={160} width="100%" />
+      <AdminPage title="Dashboard" wide>
+        <ReleaseJobBanner />
         <SkeletonBlock height={120} width="100%" />
+        <SkeletonBlock height={300} width="100%" />
       </AdminPage>
     );
   }
 
-  const v = data.verification;
-  const req = data.requirements;
-  const quo = data.quotations;
-  const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
+  const f = data.figures;
+  const labels = data.queue.map((d) => dayLabel(d.day));
+  const queueHasData = data.queue.some((d) => d.submitted + d.approved + d.rejected > 0);
+  const reqHasData = data.requirements.some((d) => d.posted + d.closed > 0);
+  const hist = data.quotationsPerRequirement;
+  const integrityTotal = data.integrity.valid + data.integrity.flagged;
+  const median = f.medianQuotationsPerClosedRequirement;
 
   return (
-    <AdminPage title="Dashboard" subtitle="How the platform is doing, and what needs you.">
-      <Card label="Needs attention">
-        <View style={styles.attention}>
-          <View style={{ flex: 1, minWidth: 220, gap: space.xs }}>
-            <Text style={styles.big}>{v.pending}</Text>
-            <Text style={styles.attentionLabel}>
-              {v.pending === 0 ? 'No businesses waiting for verification' : `${plural(v.pending, 'business', 'businesses')} waiting for verification`}
-            </Text>
-            {v.pending > 0 && v.oldestPendingSubmittedAt && (
-              <Text style={styles.muted}>The oldest has waited {waited(v.oldestPendingSubmittedAt)}.</Text>
-            )}
-          </View>
-          <FeedButton label={v.pending > 0 ? 'Review the queue' : 'Open verification'} variant="primary" onPress={() => router.push('/admin/verification')} />
-        </View>
-      </Card>
-
-      <Card label="Businesses">
+    <AdminPage title="Dashboard" subtitle="Counted from the platform's records, as of now. Days are UTC." action={rangePicker} wide>
+      <ReleaseJobBanner />
+      <Panel title="Right now">
         <View style={styles.figures}>
-          <Figure value={data.businesses.total} label="Total" />
-          <Figure value={v.verified} label="Verified" outcome />
-          <Figure value={v.pending} label="Pending" />
-          <Figure value={v.rejected} label="Rejected" />
-          <Figure value={v.expired} label="Verification expired" />
+          <Figure value={f.businesses.pending} label="Businesses pending" />
+          <Figure value={f.businesses.verified} label="Businesses verified" outcome />
+          <Figure value={f.businesses.rejected} label="Businesses rejected" />
+          <Figure value={f.openRequirements} label="Open requirements" />
+          <Figure value={f.closedWithNoAward} label="Closed with no award" />
+          <Figure value={median === null ? '—' : String(median)} label="Median quotations per closed requirement" />
         </View>
-      </Card>
+        {f.businesses.pending > 0 && (
+          <View style={styles.action}>
+            <Text style={styles.text}>{`${plural(f.businesses.pending, 'business', 'businesses')} waiting for review.`}</Text>
+            <FeedButton label="Review the queue" variant="primary" onPress={() => router.push('/admin/verification')} />
+          </View>
+        )}
+      </Panel>
 
-      <View style={styles.pair}>
-        <Card label="Accounts" style={{ flex: 1, minWidth: 280 }}>
-          <View style={styles.figures}>
-            <Figure value={data.accounts.business} label="Business accounts" />
-            <Figure value={data.accounts.withoutBusiness} label="Not finished onboarding" />
-            <Figure value={data.accounts.admin} label="Admins" />
-          </View>
-        </Card>
-        <Card label="Marketplace" style={{ flex: 1, minWidth: 280 }}>
-          <View style={styles.figures}>
-            <Figure value={req.OPEN ?? 0} label="Open requests" />
-            <Figure value={req.AWARDED ?? 0} label="Awarded" outcome />
-            <Figure value={sum(quo)} label="Quotations" />
-          </View>
-        </Card>
+      <View style={styles.row}>
+        <Panel title="Verification queue" subtitle={`Submitted, approved and rejected per day, last ${range} days`} style={{ flex: 3, flexBasis: 480, minWidth: 0 }}>
+          {queueHasData ? (
+            <>
+              <KeyLegend
+                items={[
+                  { name: 'Submitted', fill: color.borderStrong },
+                  { name: 'Approved', fill: color.primary },
+                  { name: 'Rejected', fill: color.danger },
+                ]}
+              />
+              <GroupedBars
+                labels={labels}
+                series={[
+                  { name: 'Submitted', values: data.queue.map((d) => d.submitted), fill: color.borderStrong },
+                  { name: 'Approved', values: data.queue.map((d) => d.approved), fill: color.primary },
+                  { name: 'Rejected', values: data.queue.map((d) => d.rejected), fill: color.danger },
+                ]}
+              />
+            </>
+          ) : (
+            <Empty>{`No business was submitted or decided in the last ${range} days.`}</Empty>
+          )}
+        </Panel>
+
+        <Panel title="Requirements posted and closed" subtitle={`Per day, last ${range} days`} style={{ flex: 2, flexBasis: 360, minWidth: 0 }}>
+          {reqHasData ? (
+            <>
+              <Legend items={[{ name: 'Posted', tone: 'primary' }, { name: 'Closed', tone: 'muted' }]} />
+              <LineChart
+                labels={labels}
+                series={[
+                  { name: 'Posted', values: data.requirements.map((d) => d.posted), tone: 'primary' },
+                  { name: 'Closed', values: data.requirements.map((d) => d.closed), tone: 'muted' },
+                ]}
+              />
+            </>
+          ) : (
+            <Empty>{`No requirement was posted or closed in the last ${range} days.`}</Empty>
+          )}
+        </Panel>
       </View>
 
-      <Card label="Recent decisions">
-        {data.recentDecisions.length === 0 ? (
-          <Text style={styles.muted}>No verification has been decided yet.</Text>
-        ) : (
-          data.recentDecisions.map((d) => (
-            <Pressable
-              key={d.id}
-              onPress={() => router.push({ pathname: '/admin/verification', params: { id: d.id } })}
-              accessibilityRole="link"
-              style={({ pressed }) => [styles.decision, pressed ? { backgroundColor: color.surfaceSunken } : null]}
-            >
-              <Text style={styles.decisionName} numberOfLines={1}>{d.name}</Text>
-              <Text style={[styles.decisionStatus, { color: d.status === 'VERIFIED' ? color.primary : color.danger }]}>{OUTCOME[d.status] ?? d.status}</Text>
-              <Text style={styles.decisionTime}>{formatDateTime(d.reviewedAt)}</Text>
-            </Pressable>
-          ))
-        )}
-      </Card>
+      <View style={styles.row}>
+        <Panel
+          title="Quotations per requirement"
+          subtitle={hist.closedRequirements > 0 ? `${plural(hist.closedRequirements, 'closed requirement')}, all time. Withdrawn quotations are not counted.` : 'Closed requirements, all time'}
+          style={{ flex: 3, flexBasis: 420, minWidth: 0 }}
+        >
+          {hist.closedRequirements > 0 ? (
+            <ColumnChart showAll labels={hist.buckets.map((b) => b.label)} values={hist.buckets.map((b) => b.count)} />
+          ) : (
+            <Empty>No requirement has closed yet, so there is nothing to count.</Empty>
+          )}
+        </Panel>
+
+        <Panel title="Integrity of released quotations" subtitle="All released quotations, all time" style={{ flex: 2, flexBasis: 340, minWidth: 0 }}>
+          {integrityTotal > 0 ? (
+            <DonutChart
+              centerLabel="released"
+              parts={[
+                { label: 'Valid', value: data.integrity.valid, fill: color.primary },
+                { label: 'Flagged', value: data.integrity.flagged, fill: color.danger },
+              ]}
+            />
+          ) : (
+            <Empty>No quotation has been released yet.</Empty>
+          )}
+        </Panel>
+      </View>
     </AdminPage>
   );
 }
 
 const styles = StyleSheet.create({
-  attention: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.lg },
-  big: { fontFamily: font.display, fontSize: fontSize.display, lineHeight: lineHeight.display, color: color.primary },
-  attentionLabel: { fontFamily: font.bodySemi, fontSize: fontSize.md, color: color.ink },
-  muted: { fontFamily: font.body, fontSize: fontSize.sm, lineHeight: lineHeight.sm, color: color.inkMuted },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xl },
   figures: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
-  pair: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xl },
-  decision: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: color.borderFaint, borderRadius: radius.sm },
-  decisionName: { flex: 1, fontFamily: font.bodySemi, fontSize: fontSize.base, color: color.ink },
-  decisionStatus: { fontFamily: font.bodyMedium, fontSize: fontSize.sm },
-  decisionTime: { fontFamily: font.mono, fontSize: fontSize.micro, color: color.inkFaint },
+  action: { gap: space.md, marginTop: space.lg, paddingTop: space.lg, borderTopWidth: 1, borderTopColor: color.borderFaint, alignItems: 'flex-start' },
+  text: { fontFamily: font.body, fontSize: fontSize.base, lineHeight: lineHeight.base, color: color.ink },
+  empty: { fontFamily: font.body, fontSize: fontSize.base, lineHeight: lineHeight.base, color: color.inkMuted, paddingVertical: space.xl },
 });
