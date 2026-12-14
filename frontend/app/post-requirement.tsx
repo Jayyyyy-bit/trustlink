@@ -10,6 +10,7 @@ import type {
   RequirementDeliveryDraft,
   RequirementClosingDraft,
 } from '../features/post-requirement/PostRequirement';
+import { VerificationGate } from '../features/post-requirement/VerificationGate';
 import { mockPoster } from '../features/post-requirement/mock';
 import { USE_MOCK_DATA } from '../lib/api/flags';
 import { ApiError } from '../lib/api/client';
@@ -65,6 +66,17 @@ export default function PostRequirementRoute() {
   }
 
   if (poster === null) return <Redirect href="/onboarding" />;
+
+  // Blocked here, not at publish: the backend only lets a VERIFIED business post.
+  if (poster.credibility.status !== 'VERIFIED') {
+    return (
+      <VerificationGate
+        status={poster.credibility.status}
+        onViewStatus={() => router.push({ pathname: '/business', params: { id: poster.id } })}
+        onBack={() => router.replace('/home')}
+      />
+    );
+  }
 
   if (step === 'DELIVERY' && details) {
     return (
