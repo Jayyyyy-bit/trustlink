@@ -63,12 +63,19 @@ module, and none should be added anywhere else in the codebase.
 `src/routes/auth.ts`, mounted at `/auth`:
 
 - `POST /auth/signup` — `{ email, password }`. Creates a bare account with no
-  business attached (effectively `UNVERIFIED`). Does not log in.
+  business attached (effectively `UNVERIFIED`) and logs it in: returns
+  `{ id, email, businessStatus, accessToken, refreshToken, expiresIn }`.
 - `POST /auth/login` — `{ email, password }`. Returns `{ accessToken, refreshToken,
   expiresIn }`.
 - `POST /auth/refresh` — `{ refreshToken }`. Returns a new `{ accessToken,
   expiresIn }`.
 - `POST /auth/logout` — `{ refreshToken }`. Revokes that refresh token.
+
+**Web clients** send `X-TrustLink-Client: web` and never see the refresh token: signup and
+login set it as an httpOnly cookie (`trustlink_refresh`, path `/auth`) and leave it out of
+the response body, and refresh and logout read it from that cookie. Refresh returns 401
+when there is no cookie. See `src/lib/session-transport.ts`, and `CORS_ORIGINS` and
+`COOKIE_SAMESITE` in `.env.example` for deployment.
 
 Passwords are hashed with bcrypt (`src/lib/passwords.ts`) — the plain password is
 never stored. Access tokens are JWTs valid for 15 minutes. Refresh tokens are
@@ -99,6 +106,18 @@ UPDATE businesses SET credibility_status = 'VERIFIED', credibility_verified_at =
 WHERE id = '<business id>';
 ```
 
+### Verification documents
+
+Documents are for the verifying team only. No route returns their content — not to the
+owner, not on a profile — and the `business_documents` table is joined into no response. To
+review one, read it from the database (`content` is `bytea`; `filename` and `mime_type`
+say what it is). There is no reviewer role or screen yet.
+
+The bytes are stored in Postgres, in `business_documents` (migration 005), because Neon
+has no object storage. That is fine at this scale (10 MB cap, at most four per business);
+if volume grows, move `content` to S3-compatible storage and keep this table's metadata.
+Uploads by accounts that never finish onboarding are not cleaned up yet.
+
 ## Core routes
 
 All of the below sit behind `authenticate`; routes marked (verified) also require
@@ -108,11 +127,23 @@ All of the below sit behind `authenticate`; routes marked (verified) also requir
   calling account (`PENDING`). 409 if the account already has one. Writes no
   ledger entry — the ledger only records marketplace activity, not account
   administration.
+- `POST /businesses/documents?type=&filename=` — upload one verification document
+  (`DTI`, `SEC`, `BIR` or `MAYORS_PERMIT`) from onboarding. The body is the file itself,
+  sent with its own `Content-Type` (PDF, JPEG, PNG, WebP or HEIC), at most 10 MB; the bytes
+  are checked against the claimed type. Replaces an earlier upload of the same type.
+  `GET /businesses/documents` lists what's uploaded (metadata only) and
+  `DELETE /businesses/documents/:type` removes one before submitting. After
+  `POST /businesses` they are final. `POST /businesses` itself returns 400 unless the
+  required ones are there: DTI for a sole proprietorship, SEC otherwise, plus BIR.
 - `POST /requirements` (verified) — creates and publishes a requirement in one
   step: sets `status = OPEN`, stamps `published_at`, and appends a
   `REQUIREMENT_PUBLISHED` ledger entry.
 - `GET /requirements` — the feed: open requirements only, ordered by closing
   time, excluding the caller's own.
+- `GET /requirements/mine` — the caller's own requirements, newest first. Quotation
+  counts only, never contents.
+- `GET /requirements/closed` — other buyers' requirements that closed in the last 7 days
+  (at most 10), most recent first.
 - `GET /requirements/:ref` — one requirement. Quotation contents are included
   only when the caller owns it and its closing time has passed; otherwise the
   response carries `quotationCount` only — enforced by never constructing the
@@ -125,3 +156,8 @@ All of the below sit behind `authenticate`; routes marked (verified) also requir
   submitting business. Appends a `QUOTATION_WITHDRAWN` entry and updates the row
   in place; the original row is never deleted.
 - `GET /quotations/mine` — the caller's own quotations, in full.
+
+Activity counts on a business (requirements posted, quotations submitted, and so on) are
+counted from the rows on every read. On other businesses, quotations that are still sealed
+are left out, so a buyer can't tell from a changing count who quoted on their requirement;
+`GET /me` includes them.

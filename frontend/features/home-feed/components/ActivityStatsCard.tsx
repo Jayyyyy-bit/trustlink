@@ -8,7 +8,7 @@ export function ActivityStatsCard({ viewer }: { viewer: Business }) {
   const rows: { label: string; value: string }[] = [
     { label: 'Requirements posted', value: String(c.requirementsPosted) },
     { label: 'Quotations submitted', value: String(c.quotationsSubmitted) },
-    { label: 'Requirements awarded to you', value: String(c.requirementsAwarded) },
+    { label: 'Requirements awarded to you', value: String(c.quotationsAwarded) },
     { label: 'On Trustlink since', value: String(viewer.memberSinceYear) },
   ];
   return (
@@ -23,7 +23,7 @@ export function ActivityStatsCard({ viewer }: { viewer: Business }) {
         ))}
       </View>
       <Text style={styles.statsCaption}>
-        Buyers see these counts on your profile. Responding to more requirements raises your standing.
+        Buyers see these counts on your profile, except quotations that are still sealed. Responding to more requirements raises your standing.
       </Text>
     </View>
   );

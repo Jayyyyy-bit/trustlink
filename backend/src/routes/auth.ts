@@ -1,12 +1,15 @@
 // src/routes/auth.ts
 // signup / login / refresh / logout. Signup only ever creates a bare account (no
-// business, effectively UNVERIFIED) — a business is attached later, out of band,
-// when onboarding is submitted.
+// business, effectively UNVERIFIED) — a business is attached later, when onboarding is
+// submitted. That submit (POST /businesses) is authenticated, so signup starts a session
+// exactly as login does.
 
 import { randomUUID } from 'node:crypto';
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
+import type { Pool, PoolClient } from 'pg';
 import { pool } from '../db/pool';
 import { hashPassword, verifyPassword } from '../lib/passwords';
+import { clearRefreshCookie, isWebClient, readRefreshToken, setRefreshCookie } from '../lib/session-transport';
 import { generateRefreshToken, hashRefreshToken, signAccessToken } from '../lib/tokens';
 
 export const authRouter = Router();
@@ -25,6 +28,37 @@ interface RefreshTokenRow {
   account_id: string;
   expires_at: Date;
   revoked_at: Date | null;
+}
+
+interface Session {
+  accessToken: string;
+  refreshToken: string;
+  refreshExpiresAt: Date;
+  expiresIn: number;
+}
+
+/** Signs an access token and records a new refresh token for the account. */
+async function startSession(db: Pool | PoolClient, accountId: string): Promise<Session> {
+  const { token: accessToken, expiresIn } = signAccessToken(accountId);
+  const { token: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
+
+  await db.query(
+    'INSERT INTO refresh_tokens (id, account_id, token_hash, expires_at) VALUES ($1, $2, $3, $4)',
+    [randomUUID(), accountId, tokenHash, expiresAt],
+  );
+
+  return { accessToken, refreshToken, refreshExpiresAt: expiresAt, expiresIn };
+}
+
+/** The token fields for a signup/login response. On web the refresh token goes into an
+ *  httpOnly cookie and is left out of the body, so page script never sees it. */
+function deliverSession(req: Request, res: Response, session: Session) {
+  const { accessToken, refreshToken, refreshExpiresAt, expiresIn } = session;
+  if (isWebClient(req)) {
+    setRefreshCookie(res, refreshToken, refreshExpiresAt);
+    return { accessToken, expiresIn };
+  }
+  return { accessToken, refreshToken, expiresIn };
 }
 
 authRouter.post('/signup', async (req, res) => {
@@ -52,13 +86,27 @@ authRouter.post('/signup', async (req, res) => {
   const passwordHash = await hashPassword(password);
   const id = randomUUID();
 
-  await pool.query('INSERT INTO accounts (id, email, password_hash) VALUES ($1, $2, $3)', [
-    id,
-    normalizedEmail,
-    passwordHash,
-  ]);
+  // One transaction: if the session can't be created, neither is the account, so the
+  // caller can simply retry instead of hitting a 409.
+  let session: Session;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('INSERT INTO accounts (id, email, password_hash) VALUES ($1, $2, $3)', [
+      id,
+      normalizedEmail,
+      passwordHash,
+    ]);
+    session = await startSession(client, id);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 
-  res.status(201).json({ id, email: normalizedEmail, businessStatus: 'UNVERIFIED' });
+  res.status(201).json({ id, email: normalizedEmail, businessStatus: 'UNVERIFIED', ...deliverSession(req, res, session) });
 });
 
 authRouter.post('/login', async (req, res) => {
@@ -88,21 +136,18 @@ authRouter.post('/login', async (req, res) => {
     return;
   }
 
-  const { token: accessToken, expiresIn } = signAccessToken(account.id);
-  const { token: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
-
-  await pool.query(
-    'INSERT INTO refresh_tokens (id, account_id, token_hash, expires_at) VALUES ($1, $2, $3, $4)',
-    [randomUUID(), account.id, tokenHash, expiresAt],
-  );
-
-  res.json({ accessToken, refreshToken, expiresIn });
+  res.json(deliverSession(req, res, await startSession(pool, account.id)));
 });
 
 authRouter.post('/refresh', async (req, res) => {
-  const { refreshToken } = req.body as { refreshToken?: unknown };
+  const refreshToken = readRefreshToken(req);
 
-  if (typeof refreshToken !== 'string' || !refreshToken) {
+  if (!refreshToken) {
+    // On web a missing cookie isn't a malformed request, it's simply no session.
+    if (isWebClient(req)) {
+      res.status(401).json({ error: 'No active session' });
+      return;
+    }
     res.status(400).json({ error: 'refreshToken is required' });
     return;
   }
@@ -115,6 +160,7 @@ authRouter.post('/refresh', async (req, res) => {
   const row = rows[0];
 
   if (!row || row.revoked_at !== null || row.expires_at.getTime() <= Date.now()) {
+    if (isWebClient(req)) clearRefreshCookie(res);
     res.status(401).json({ error: 'Invalid or expired refresh token' });
     return;
   }
@@ -124,9 +170,13 @@ authRouter.post('/refresh', async (req, res) => {
 });
 
 authRouter.post('/logout', async (req, res) => {
-  const { refreshToken } = req.body as { refreshToken?: unknown };
+  const refreshToken = readRefreshToken(req);
 
-  if (typeof refreshToken !== 'string' || !refreshToken) {
+  if (!refreshToken) {
+    if (isWebClient(req)) {
+      res.status(204).send();
+      return;
+    }
     res.status(400).json({ error: 'refreshToken is required' });
     return;
   }
@@ -137,5 +187,6 @@ authRouter.post('/logout', async (req, res) => {
     [tokenHash],
   );
 
+  if (isWebClient(req)) clearRefreshCookie(res);
   res.status(204).send();
 });

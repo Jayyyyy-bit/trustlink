@@ -2,14 +2,14 @@
 // GET /me — the authenticated account's own business (if it has one), its credibility
 // block, and its status. Exists so callers can establish who they are server-side —
 // e.g. to decide whether they own a given requirement — instead of trusting a route
-// param or query string for that. Reuses the same row shape, columns, and mapper as
-// GET /businesses/:id (src/routes/businesses.ts); this is that same read, scoped to
-// the caller's own business_id from `authenticate` instead of an arbitrary :id.
+// param or query string for that. Reuses the same row shape and mapper as GET
+// /businesses/:id (src/routes/businesses.ts), scoped to the caller's own business_id from
+// `authenticate`; the only difference is that its quotation count includes sealed ones.
 
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth';
 import { pool } from '../db/pool';
-import { BUSINESS_COLUMNS, toBusiness, type BusinessRow } from './businesses';
+import { OWN_BUSINESS_COLUMNS, toBusiness, type BusinessRow } from './businesses';
 import type { Business, BusinessStatus } from '../types';
 
 export const meRouter = Router();
@@ -30,7 +30,7 @@ meRouter.get('/', authenticate, async (req, res) => {
   }
 
   const { rows } = await pool.query<BusinessRow>(
-    `SELECT ${BUSINESS_COLUMNS} FROM businesses WHERE id = $1`,
+    `SELECT ${OWN_BUSINESS_COLUMNS} FROM businesses WHERE id = $1`,
     [req.businessId],
   );
   const row = rows[0];

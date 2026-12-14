@@ -9,7 +9,7 @@ import { authenticate, requireVerifiedBusiness } from '../middleware/auth';
 import { pool } from '../db/pool';
 import { appendLedgerEntry, toLedgerEntry, type JsonValue } from '../lib/ledger';
 import { nextQuotationRef } from '../lib/refs';
-import { BUSINESS_COLUMNS, toBusiness, type BusinessRow } from './businesses';
+import { activityCountColumns, toBusiness, type BusinessRow } from './businesses';
 import { REQUIREMENT_COLUMNS, toRequirement, type RequirementRow } from './requirements';
 import type { Attachment, IntegrityResult, LedgerEntry, Quotation, QuotationStatus } from '../types';
 
@@ -320,10 +320,7 @@ quotationsRouter.get('/mine', authenticate, async (req, res) => {
             b.credibility_verified_at AS biz_credibility_verified_at,
             b.credibility_recheck_due_at AS biz_credibility_recheck_due_at,
             b.credibility_tier AS biz_credibility_tier,
-            b.credibility_requirements_posted AS biz_credibility_requirements_posted,
-            b.credibility_requirements_awarded AS biz_credibility_requirements_awarded,
-            b.credibility_quotations_submitted AS biz_credibility_quotations_submitted,
-            b.credibility_quotations_awarded AS biz_credibility_quotations_awarded,
+            ${activityCountColumns('b', 'public', 'biz_')},
             b.profile_completion_pct AS biz_profile_completion_pct,
             b.member_since_year AS biz_member_since_year,
             le.id AS ledger_id, le.sequence AS ledger_sequence, le.type AS ledger_type,

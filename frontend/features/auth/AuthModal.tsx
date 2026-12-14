@@ -10,34 +10,76 @@
 // (email + password) — the design's business-name/mobile signup fields and social/"help me
 // sign up" buttons have no backing endpoint, so they're cut rather than left as dead ends.
 //
-// Login calls POST /auth/login, stores the returned tokens, and routes to /home. Signup
-// calls POST /auth/signup (no tokens back — signup only ever creates a bare UNVERIFIED
-// account, see backend/src/routes/auth.ts) and routes to /onboarding.
+// Login calls POST /auth/login, stores the returned tokens, and routes to /home — or to
+// /onboarding if the account never finished it (no business yet). Signup
+// calls POST /auth/signup, which creates a bare UNVERIFIED account and returns tokens the
+// same way; they're stored before routing to /onboarding, whose submit is authenticated.
 
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Animated, { Easing, useSharedValue, useAnimatedStyle, withDelay, withTiming } from 'react-native-reanimated';
-import { color, font, fontSize, lineHeight, letterSpacing, radius, space, layout } from '../../components/ui/tokens';
-import { apiFetch, ApiError, storeTokens } from '../../lib/api/client';
+import { Eye, EyeOff } from 'lucide-react-native';
+import { color, font, fontSize, iconSize, lineHeight, letterSpacing, radius, space, layout } from '../../components/ui/tokens';
+import { apiFetch, ApiError, storeTokens, type AuthTokens } from '../../lib/api/client';
+import { getMe } from '../../lib/api/me';
 import type { AuthMode } from '../../lib/types';
 
 const CARD_MAX_WIDTH = 440;
+// Same rules as POST /auth/signup, checked here first so the message can sit by the field.
+const MIN_PASSWORD_LENGTH = 8;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ENTRANCE_EASING = Easing.bezier(0.32, 0.72, 0, 1);
+
+interface AuthErrors {
+  email?: string;
+  password?: string;
+  /** Not about one field: server down, or something we didn't expect. */
+  form?: string;
+  /** The email is taken, so offer to log in with it. */
+  emailTaken?: boolean;
+}
+
+function checkFields(isLogin: boolean, email: string, password: string): AuthErrors | null {
+  const errors: AuthErrors = {};
+  if (!email) errors.email = 'Enter your email address.';
+  else if (!EMAIL_RE.test(email)) errors.email = "That doesn't look like an email address. It should look like you@business.ph.";
+  if (!password) errors.password = isLogin ? 'Enter your password.' : 'Choose a password.';
+  // Signup only. At login a short password is simply a wrong one.
+  else if (!isLogin && password.length < MIN_PASSWORD_LENGTH) {
+    errors.password = `That password is too short. Use at least ${MIN_PASSWORD_LENGTH} characters (yours has ${password.length}).`;
+  }
+  return errors.email || errors.password ? errors : null;
+}
+
+function describeFailure(err: unknown, isLogin: boolean): AuthErrors {
+  if (!(err instanceof ApiError)) {
+    return { form: "We couldn't reach Trustlink. Check your connection and try again." };
+  }
+  // Doesn't say which one is wrong: that would tell a stranger who has an account.
+  if (isLogin && err.status === 401) return { password: "That email and password don't match. Check both and try again." };
+  if (!isLogin && err.status === 409) return { email: 'This email already has an account.', emailTaken: true };
+  if (err.status >= 500) return { form: 'Something went wrong on our side. Try again in a moment.' };
+  return { form: err.message };
+}
 
 export interface AuthModalProps {
   visible: boolean;
   initialMode: AuthMode;
+  /** The user was sent here because their session is gone — says so on the login card. */
+  sessionEnded?: boolean;
   onClose: () => void;
 }
 
-export default function AuthModal({ visible, initialMode, onClose }: AuthModalProps) {
+export default function AuthModal({ visible, initialMode, sessionEnded = false, onClose }: AuthModalProps) {
   const router = useRouter();
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<AuthErrors>({});
+  const [showPassword, setShowPassword] = useState(false);
+  const [showResetNote, setShowResetNote] = useState(false);
 
   const overlayOpacity = useSharedValue(0);
   const cardOpacity = useSharedValue(0);
@@ -51,7 +93,9 @@ export default function AuthModal({ visible, initialMode, onClose }: AuthModalPr
     setMode(initialMode);
     setEmail('');
     setPassword('');
-    setError(null);
+    setErrors({});
+    setShowPassword(false);
+    setShowResetNote(false);
     setLoading(false);
 
     overlayOpacity.value = withTiming(1, { duration: 260, easing: Easing.out(Easing.ease) });
@@ -78,45 +122,51 @@ export default function AuthModal({ visible, initialMode, onClose }: AuthModalPr
   const fieldsStyle = useAnimatedStyle(() => ({ opacity: fieldsOpacity.value, transform: [{ translateY: fieldsY.value }] }));
 
   const isLogin = mode === 'LOGIN';
+  const PasswordIcon = showPassword ? EyeOff : Eye;
 
   const handleSwitchMode = () => {
     if (loading) return;
     setMode(isLogin ? 'SIGNUP' : 'LOGIN');
-    setError(null);
+    setErrors({});
+    setShowPassword(false);
+    setShowResetNote(false);
   };
 
   const handleSubmit = async () => {
     if (loading) return;
 
     const trimmedEmail = email.trim();
-    if (!trimmedEmail || !password) {
-      setError('Enter your email and password.');
+    const invalid = checkFields(isLogin, trimmedEmail, password);
+    if (invalid) {
+      setErrors(invalid);
       return;
     }
 
-    setError(null);
+    setErrors({});
     setLoading(true);
     try {
       if (isLogin) {
-        const data = await apiFetch<{ accessToken: string; refreshToken: string; expiresIn: number }>('/auth/login', {
+        const data = await apiFetch<AuthTokens>('/auth/login', {
           method: 'POST',
           body: { email: trimmedEmail, password },
           skipAuth: true,
         });
-        await storeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+        await storeTokens(data);
+        const needsOnboarding = await getMe().then((me) => me.business === null, () => false);
         onClose();
-        router.replace('/home');
+        router.replace(needsOnboarding ? '/onboarding' : '/home');
       } else {
-        await apiFetch('/auth/signup', {
+        const data = await apiFetch<AuthTokens>('/auth/signup', {
           method: 'POST',
           body: { email: trimmedEmail, password },
           skipAuth: true,
         });
+        await storeTokens(data);
         onClose();
         router.replace('/onboarding');
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.');
+      setErrors(describeFailure(err, isLogin));
       setLoading(false);
     }
   };
@@ -141,16 +191,18 @@ export default function AuthModal({ visible, initialMode, onClose }: AuthModalPr
               <Text style={styles.title}>{isLogin ? 'Welcome back.' : 'Get your credential.'}</Text>
               <Text style={styles.subtitle}>
                 {isLogin
-                  ? 'Log in to see your credential and who has been checking it.'
+                  ? sessionEnded
+                    ? "You're not logged in anymore. Log in again to continue."
+                    : 'Log in to see your credential and who has been checking it.'
                   : 'Free to start. All we need is your email and a password.'}
               </Text>
             </View>
 
             <Animated.View style={fieldsStyle}>
-              {error && (
+              {errors.form && (
                 <View style={styles.errorBanner}>
                   <View style={styles.errorDot} />
-                  <Text style={styles.errorText}>{error}</Text>
+                  <Text style={styles.errorText}>{errors.form}</Text>
                 </View>
               )}
 
@@ -159,27 +211,77 @@ export default function AuthModal({ visible, initialMode, onClose }: AuthModalPr
                   <Text style={styles.fieldLabel}>Email</Text>
                   <TextInput
                     value={email}
-                    onChangeText={setEmail}
+                    onChangeText={(v) => {
+                      setEmail(v);
+                      setErrors({});
+                    }}
                     placeholder="you@business.ph"
                     placeholderTextColor={color.inkFaint}
                     autoCapitalize="none"
                     autoCorrect={false}
                     keyboardType="email-address"
                     editable={!loading}
-                    style={styles.input}
+                    style={[styles.input, errors.email ? styles.inputError : null]}
                   />
+                  {errors.email && (
+                    <Text style={styles.fieldError} accessibilityRole="alert">
+                      {errors.email}
+                      {errors.emailTaken && (
+                        <>
+                          {' '}
+                          <Text onPress={handleSwitchMode} style={styles.fieldErrorLink}>Log in instead</Text>
+                        </>
+                      )}
+                    </Text>
+                  )}
                 </View>
                 <View style={styles.field}>
                   <Text style={styles.fieldLabel}>Password</Text>
-                  <TextInput
-                    value={password}
-                    onChangeText={setPassword}
-                    placeholder="••••••••"
-                    placeholderTextColor={color.inkFaint}
-                    secureTextEntry
-                    editable={!loading}
-                    style={styles.input}
-                  />
+                  <View>
+                    <TextInput
+                      value={password}
+                      onChangeText={(v) => {
+                        setPassword(v);
+                        setErrors({});
+                      }}
+                      placeholder="••••••••"
+                      placeholderTextColor={color.inkFaint}
+                      secureTextEntry={!showPassword}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!loading}
+                      style={[styles.input, styles.passwordInput, errors.password ? styles.inputError : null]}
+                    />
+                    <Pressable
+                      onPress={() => setShowPassword((v) => !v)}
+                      accessibilityRole="button"
+                      accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                      style={styles.passwordToggle}
+                    >
+                      <PasswordIcon size={iconSize.lg} color={color.inkMuted} strokeWidth={1.75} />
+                    </Pressable>
+                  </View>
+                  {errors.password ? (
+                    <Text style={styles.fieldError} accessibilityRole="alert">{errors.password}</Text>
+                  ) : (
+                    !isLogin && <Text style={styles.fieldHint}>At least {MIN_PASSWORD_LENGTH} characters.</Text>
+                  )}
+                  {isLogin && (
+                    <Text
+                      onPress={() => setShowResetNote((v) => !v)}
+                      accessibilityRole="button"
+                      style={styles.forgotLink}
+                    >
+                      Forgot password?
+                    </Text>
+                  )}
+                  {isLogin && showResetNote && (
+                    <View style={styles.resetNote}>
+                      <Text style={styles.resetNoteText}>
+                        Password reset isn&apos;t available yet. Contact Trustlink support and we&apos;ll help you get back into your account.
+                      </Text>
+                    </View>
+                  )}
                 </View>
               </View>
 
@@ -286,6 +388,15 @@ const styles = StyleSheet.create({
     color: color.ink,
     backgroundColor: color.surface,
   },
+  inputError: { borderColor: color.danger },
+  passwordInput: { paddingRight: layout.minTouchTarget + space.sm },
+  passwordToggle: { position: 'absolute', right: space.xs, top: 0, bottom: 0, width: layout.minTouchTarget, alignItems: 'center', justifyContent: 'center' },
+  fieldError: { fontFamily: font.bodyMedium, fontSize: fontSize.sm, lineHeight: lineHeight.sm, color: color.danger },
+  fieldErrorLink: { textDecorationLine: 'underline' },
+  fieldHint: { fontFamily: font.body, fontSize: fontSize.sm, lineHeight: lineHeight.sm, color: color.inkMuted },
+  forgotLink: { alignSelf: 'flex-start', fontFamily: font.bodyMedium, fontSize: fontSize.sm, lineHeight: lineHeight.sm, color: color.primary },
+  resetNote: { borderRadius: radius.lg, backgroundColor: color.surfaceSunken, padding: space.md },
+  resetNoteText: { fontFamily: font.body, fontSize: fontSize.sm, lineHeight: lineHeight.sm, color: color.ink },
 
   submit: {
     flexDirection: 'row',

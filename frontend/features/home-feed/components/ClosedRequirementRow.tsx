@@ -4,11 +4,19 @@ import { color, font, fontSize, letterSpacing, radius, space } from '../../../co
 import type { Requirement } from '../../../lib/types';
 import { formatBudget, timeAgoWords } from '../format';
 
+/** CLOSED means the buyer hasn't recorded a decision yet, which isn't the same as no award. */
+function outcomeLabel({ status, quotationCount }: Requirement): string {
+  const quotations = `${quotationCount} quotation${quotationCount === 1 ? '' : 's'}`;
+  if (status === 'AWARDED') return `Awarded · ${quotations}`;
+  if (quotationCount === 0) return 'Closed · no quotations received';
+  return status === 'CLOSED_NO_AWARD' ? `Closed without award · ${quotations}` : `Awaiting decision · ${quotations}`;
+}
+
 export function ClosedRequirementRow({ requirement, buyerName, now }: { requirement: Requirement; buyerName: string; now: number }) {
   const outcome =
     requirement.status === 'AWARDED'
-      ? { label: `Awarded · ${requirement.quotationCount} quotation${requirement.quotationCount === 1 ? '' : 's'}`, color: color.primary, border: color.primaryBorder }
-      : { label: 'Closed · no quotations received', color: color.inkFaint, border: color.border };
+      ? { color: color.primary, border: color.primaryBorder }
+      : { color: color.inkFaint, border: color.border };
   const meta = `${buyerName} · ${requirement.deliverySite.address} · ${formatBudget(requirement.budgetMin, requirement.budgetMax)}`;
 
   return (
@@ -25,7 +33,7 @@ export function ClosedRequirementRow({ requirement, buyerName, now }: { requirem
       </View>
       <View style={[styles.outcomeTag, { borderColor: outcome.border }]}>
         <View style={[styles.dot, { backgroundColor: outcome.color }]} />
-        <Text style={[styles.outcomeLabel, { color: outcome.color }]}>{outcome.label}</Text>
+        <Text style={[styles.outcomeLabel, { color: outcome.color }]}>{outcomeLabel(requirement)}</Text>
       </View>
     </View>
   );

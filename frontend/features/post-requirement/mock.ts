@@ -1,5 +1,5 @@
 // features/post-requirement/mock.ts
-// Mock data only. No backend yet. Values mirror the design and the poster used across the
+// Mock poster for EXPO_PUBLIC_USE_MOCK_DATA, plus the category list. Values mirror the design and the poster used across the
 // rest of the app's mocks (home-feed/mock.ts's mockViewer) so a requirement drafted here
 // reads as posted by the same business the signed-in shell already shows.
 

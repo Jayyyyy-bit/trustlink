@@ -6,6 +6,7 @@ import { font, fontSize, lineHeight, space, radius, elevation, color } from '../
 import type { SignupIntent, BusinessType } from '../../../lib/types';
 import { sharedStyles } from '../sharedStyles';
 import { SIGNUP_INTENTS, BUSINESS_TYPES, listOut, registrationDocSpec, formatMobileDisplay } from '../format';
+import { NCR_PROVINCE } from '../ncr';
 import type { IdentityProps } from '../types';
 import { ScreenTitle } from './ScreenTitle';
 import { SummaryBanner } from './SummaryBanner';
@@ -13,6 +14,8 @@ import { FormSection } from './FormSection';
 import { FormDivider } from './FormDivider';
 import { Pill } from './Pill';
 import { CategoryChips } from './CategoryChips';
+import { CitySelect } from './CitySelect';
+import { LocationMap } from './LocationMap';
 
 export function IdentityScreen({ initial, onContinue, reportContinue }: IdentityProps & { reportContinue: (fn: () => void) => void }) {
   const [signupIntent, setSignupIntent] = useState<SignupIntent>(initial?.signupIntent ?? 'BOTH');
@@ -20,7 +23,6 @@ export function IdentityScreen({ initial, onContinue, reportContinue }: Identity
   const [businessType, setBusinessType] = useState<BusinessType | ''>(initial?.businessType ?? '');
   const [category, setCategory] = useState(initial?.category ?? '');
   const [city, setCity] = useState(initial?.city ?? '');
-  const [province, setProvince] = useState(initial?.province ?? '');
   const [contactPerson, setContactPerson] = useState(initial?.contactPerson ?? '');
   // Strip a leading "+63" before stripping the rest of the non-digits, so re-hydrating from
   // a previously-submitted "+63 917 555 0142" (going Back to this step) yields the 10-digit
@@ -35,8 +37,7 @@ export function IdentityScreen({ initial, onContinue, reportContinue }: Identity
   if (!registeredName.trim()) missing.push('your registered business name');
   if (!businessType) missing.push('business type');
   if (!category) missing.push('industry category');
-  if (!city.trim()) missing.push('city');
-  if (!province.trim()) missing.push('province');
+  if (!city) missing.push('city');
   if (!contactPerson.trim()) missing.push('contact person');
   if (!mobileDigits) missing.push('mobile number');
 
@@ -52,8 +53,8 @@ export function IdentityScreen({ initial, onContinue, reportContinue }: Identity
       registeredName: registeredName.trim(),
       businessType,
       category,
-      city: city.trim(),
-      province: province.trim(),
+      city,
+      province: NCR_PROVINCE,
       contactPerson: contactPerson.trim(),
       contactMobile: `+63 ${formatMobileDisplay(mobileDigits)}`,
     });
@@ -122,28 +123,22 @@ export function IdentityScreen({ initial, onContinue, reportContinue }: Identity
 
       <FormDivider />
 
-      <FormSection heading="Where you operate">
+      <FormSection heading="Where you're based">
         <View style={styles.twoColRow}>
           <View style={styles.twoCol}>
             <Text style={sharedStyles.fieldLabel}>City</Text>
-            <TextInput
-              value={city}
-              onChangeText={setCity}
-              placeholder="Quezon City"
-              placeholderTextColor={color.inkFaint}
-              style={styles.input}
-            />
+            <CitySelect value={city} onSelect={setCity} />
           </View>
           <View style={styles.twoCol}>
             <Text style={sharedStyles.fieldLabel}>Province</Text>
-            <TextInput
-              value={province}
-              onChangeText={setProvince}
-              placeholder="Metro Manila"
-              placeholderTextColor={color.inkFaint}
-              style={styles.input}
-            />
+            <View style={[styles.input, styles.fixedField]}>
+              <Text style={styles.fixedValue}>{NCR_PROVINCE} (NCR)</Text>
+            </View>
+            <Text style={styles.quietNote}>Trustlink only covers Metro Manila for now.</Text>
           </View>
+        </View>
+        <View style={{ marginTop: space.md }}>
+          <LocationMap city={city} />
         </View>
       </FormSection>
 
@@ -199,6 +194,8 @@ const styles = StyleSheet.create({
 
   input: { marginTop: space.xs, backgroundColor: color.canvas, borderWidth: 1, borderColor: color.border, borderRadius: radius.lg, paddingHorizontal: space.md, paddingVertical: space.sm, fontFamily: font.body, fontSize: fontSize.base, color: color.ink },
   inputError: { borderColor: color.dangerBorder },
+  fixedField: { backgroundColor: color.surfaceSunken },
+  fixedValue: { fontFamily: font.body, fontSize: fontSize.base, lineHeight: lineHeight.base, color: color.inkMuted },
 
   twoColRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.lg },
   twoCol: { flexGrow: 1, flexBasis: 200, minWidth: 160 },

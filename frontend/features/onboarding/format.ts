@@ -67,7 +67,7 @@ export function summarizeList(items: string[], max = 4): string {
  *  corporation. A cooperative registers with the CDA in reality, but the product only asks
  *  for one of two documents here, so it is bucketed with the SEC path — the closer
  *  analogue of the two. */
-export function registrationDocSpec(type: BusinessType): { key: string; name: string; help: string } {
+export function registrationDocSpec(type: BusinessType): { key: 'DTI' | 'SEC'; name: string; help: string } {
   if (type === 'SOLE_PROP') {
     return {
       key: 'DTI',
@@ -80,6 +80,11 @@ export function registrationDocSpec(type: BusinessType): { key: string; name: st
     name: 'SEC certificate of registration',
     help: 'The certificate issued when your business was registered with the SEC.',
   };
+}
+
+/** "2.4 MB", or "640 KB" under a megabyte. */
+export function formatFileSize(bytes: number): string {
+  return bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`;
 }
 
 export function formatMobileDisplay(rawDigits: string): string {

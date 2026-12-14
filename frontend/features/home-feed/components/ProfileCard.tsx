@@ -44,7 +44,7 @@ export function ProfileCard({ viewer }: { viewer: Business }) {
       <View style={styles.profileSection}>
         <View style={styles.profileSectionRow}>
           <Text style={styles.microLabel}>Trust tier</Text>
-          <Text style={styles.profileSectionValue}>{tierLabel(tier)} of 3</Text>
+          <Text style={styles.profileSectionValue}>{tier === null ? tierLabel(tier) : `${tierLabel(tier)} of 3`}</Text>
         </View>
         <View style={styles.tierBarRow}>
           {[1, 2, 3].map((n) => (
@@ -66,9 +66,11 @@ export function ProfileCard({ viewer }: { viewer: Business }) {
         <View style={styles.progressTrack}>
           <View style={[styles.progressFill, { width: `${viewer.profileCompletionPct}%` }]} />
         </View>
-        <Pressable style={styles.profileNextStep} onPress={() => {}}>
-          <Text style={styles.profileNextStepLabel}>Add your Mayor&apos;s permit</Text>
-        </Pressable>
+        {viewer.profileCompletionPct < 100 && (
+          <Pressable style={styles.profileNextStep} onPress={() => {}}>
+            <Text style={styles.profileNextStepLabel}>Complete your profile</Text>
+          </Pressable>
+        )}
       </View>
 
       <View style={{ marginTop: space.lg }}>

@@ -1,7 +1,8 @@
 // src/routes/requirements.ts
 // POST /requirements — publish a requirement (create + publish are one step; there's
-// no draft-save route here). GET /requirements — the open feed. GET /requirements/:ref
-// — one requirement.
+// no draft-save route here). GET /requirements — the open feed. GET /requirements/mine —
+// the caller's own. GET /requirements/closed — other buyers' recent outcomes.
+// GET /requirements/:ref — one requirement.
 //
 // The sealed rule lives in GET /requirements/:ref: quotation contents are fetched by a
 // second, separate query that is only ever reached — and therefore only ever
@@ -301,6 +302,34 @@ requirementsRouter.get('/', authenticate, async (req, res) => {
     .sort((a, b) => b.score - a.score || a.row.closing_at.getTime() - b.row.closing_at.getTime());
 
   res.json(ranked.map(({ row, matchReason }) => ({ ...toRequirement(row), matchReason })));
+});
+
+// GET /requirements/mine — everything the caller's business has posted, newest first. Count
+// only, like every list here: quotation contents are only ever served by /:ref below.
+// (Both of these must stay registered before /:ref, which would otherwise match them.)
+requirementsRouter.get('/mine', authenticate, async (req, res) => {
+  const { rows } = await pool.query<RequirementRow>(
+    `SELECT ${REQUIREMENT_COLUMNS} FROM requirements
+     WHERE buyer_id = $1
+     ORDER BY published_at DESC NULLS FIRST`,
+    [req.businessId],
+  );
+  res.json(rows.map(toRequirement));
+});
+
+// GET /requirements/closed — other buyers' requirements that closed in the last 7 days,
+// most recent first. The caller's own are in /mine.
+requirementsRouter.get('/closed', authenticate, async (req, res) => {
+  const { rows } = await pool.query<RequirementRow>(
+    `SELECT ${REQUIREMENT_COLUMNS} FROM requirements
+     WHERE status IN ('CLOSED', 'AWARDED', 'CLOSED_NO_AWARD')
+       AND closing_at BETWEEN now() - interval '7 days' AND now()
+       AND ($1::text IS NULL OR buyer_id != $1)
+     ORDER BY closing_at DESC
+     LIMIT 10`,
+    [req.businessId ?? null],
+  );
+  res.json(rows.map(toRequirement));
 });
 
 requirementsRouter.get('/:ref', authenticate, async (req, res) => {

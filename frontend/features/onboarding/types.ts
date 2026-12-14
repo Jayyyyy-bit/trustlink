@@ -3,7 +3,8 @@
 // import them without pulling in the root component. Re-exported from Onboarding.tsx so
 // external imports (app/onboarding.tsx) don't need to change.
 
-import type { Business, BusinessType, SignupIntent, OnboardingStep, Attachment } from '../../lib/types';
+import type { Business, BusinessType, SignupIntent, OnboardingStep } from '../../lib/types';
+import type { UploadedDocument } from '../../lib/api/documents';
 
 /* Local to onboarding — not shared types. Assembled into a real `Business` by the route
  * only once verification documents are submitted, mirroring QuotationDraftInput. */
@@ -24,12 +25,14 @@ export interface OperationsDraft {
   serviceAreas: string[];
 }
 
+/** What is on the server by the time the step submits: the files themselves were uploaded
+ *  one by one as they were picked, so this only records what is there. */
 export interface DocumentsDraft {
   /** DTI certificate for a sole proprietorship, SEC certificate otherwise. */
-  registrationDoc: Attachment | null;
-  birDoc: Attachment | null;
+  registrationDoc: UploadedDocument;
+  birDoc: UploadedDocument;
   /** Optional — not needed to get verified, relevant only for reaching Tier 3 sooner. */
-  mayorsPermit: Attachment | null;
+  mayorsPermit: UploadedDocument | null;
 }
 
 export interface IdentityProps {

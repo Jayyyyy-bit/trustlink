@@ -2,16 +2,16 @@
 
 import { useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet } from 'react-native';
-import { Check } from 'lucide-react-native';
+import { Check, MapPin } from 'lucide-react-native';
 import { font, fontSize, iconSize, lineHeight, space, radius, color } from '../../../components/ui/tokens';
 import { sharedStyles } from '../sharedStyles';
 import { CAPABILITIES_BY_CATEGORY, CAPABILITY_MIN, CAPABILITY_MAX, listOut } from '../format';
+import { NCR_CITIES } from '../ncr';
 import type { OperationsProps } from '../types';
 import { ScreenTitle } from './ScreenTitle';
 import { SummaryBanner } from './SummaryBanner';
 import { FormSection } from './FormSection';
 import { FormDivider } from './FormDivider';
-import { ActionButton } from './ActionButton';
 
 function CheckGlyph({ tone }: { tone: string }) {
   return <Check size={iconSize.xs} color={tone} strokeWidth={2.5} />;
@@ -20,8 +20,8 @@ function CheckGlyph({ tone }: { tone: string }) {
 export function OperationsScreen({ identity, initial, onContinue, reportContinue }: OperationsProps & { reportContinue: (fn: () => void) => void }) {
   const [capabilities, setCapabilities] = useState<string[]>(initial?.capabilities ?? []);
   const [capQuery, setCapQuery] = useState('');
-  const [serviceAreas, setServiceAreas] = useState<string[]>(initial?.serviceAreas ?? (identity.province ? [identity.province] : []));
-  const [areaInput, setAreaInput] = useState('');
+  // Beyond the base city, which is always a service area and isn't asked about again.
+  const [extraAreas, setExtraAreas] = useState<string[]>(initial?.serviceAreas?.filter((a) => a !== identity.city) ?? []);
   const [attempted, setAttempted] = useState(false);
 
   const pool = CAPABILITIES_BY_CATEGORY[identity.category] ?? [];
@@ -37,19 +37,15 @@ export function OperationsScreen({ identity, initial, onContinue, reportContinue
     });
   }
 
-  function addArea() {
-    const v = areaInput.trim();
-    if (!v) return;
-    setServiceAreas((prev) => (prev.includes(v) ? prev : [...prev, v]));
-    setAreaInput('');
-  }
-  function removeArea(v: string) {
-    setServiceAreas((prev) => prev.filter((x) => x !== v));
+  const otherCities = NCR_CITIES.filter((c) => c !== identity.city);
+  const allSelected = extraAreas.length === otherCities.length;
+
+  function toggleArea(v: string) {
+    setExtraAreas((prev) => (prev.includes(v) ? prev.filter((x) => x !== v) : [...prev, v]));
   }
 
   const missing: string[] = [];
   if (capabilities.length < CAPABILITY_MIN) missing.push(`at least ${CAPABILITY_MIN} capabilities`);
-  if (serviceAreas.length === 0) missing.push('at least one service area');
   const ready = missing.length === 0;
 
   const handleContinue = () => {
@@ -57,7 +53,7 @@ export function OperationsScreen({ identity, initial, onContinue, reportContinue
       setAttempted(true);
       return;
     }
-    onContinue({ capabilities, serviceAreas });
+    onContinue({ capabilities, serviceAreas: [identity.city, ...extraAreas] });
   };
 
   reportContinue(handleContinue);
@@ -106,30 +102,33 @@ export function OperationsScreen({ identity, initial, onContinue, reportContinue
       <FormDivider />
 
       <FormSection heading="Where you work">
-        <Text style={sharedStyles.fieldLabel}>Service areas</Text>
-        <Text style={sharedStyles.fieldCaption}>Cities or provinces you would travel to for work. Pre-filled from where you are based.</Text>
+        <View style={styles.cardHeaderRow}>
+          <Text style={sharedStyles.fieldLabel}>Service areas</Text>
+          <View style={{ flex: 1 }} />
+          <Pressable onPress={() => setExtraAreas(allSelected ? [] : otherCities)} hitSlop={space.sm}>
+            <Text style={styles.selectAll}>{allSelected ? 'Clear' : 'Select all of Metro Manila'}</Text>
+          </Pressable>
+        </View>
+        <Text style={sharedStyles.fieldCaption}>{identity.city} is already included, since you're based there. Add any other cities you'd travel to for work.</Text>
 
         <View style={styles.pillGroupWrap}>
-          {serviceAreas.map((a) => (
-            <Pressable key={a} onPress={() => removeArea(a)} style={[styles.pill, styles.pillActive]}>
-              <View style={styles.pillContentRow}>
-                <CheckGlyph tone={color.primary} />
-                <Text style={[styles.pillLabel, styles.pillLabelActive]}>{a}</Text>
-              </View>
-            </Pressable>
-          ))}
-        </View>
-
-        <View style={styles.addAreaRow}>
-          <TextInput
-            value={areaInput}
-            onChangeText={setAreaInput}
-            onSubmitEditing={addArea}
-            placeholder="Add a city or province"
-            placeholderTextColor={color.inkFaint}
-            style={[styles.input, { flex: 1, marginTop: 0 }]}
-          />
-          <ActionButton label="Add" variant="outline" onPress={addArea} />
+          <View style={[styles.pill, styles.pillBase]}>
+            <View style={styles.pillContentRow}>
+              <MapPin size={iconSize.xs} color={color.onPrimary} strokeWidth={2} />
+              <Text style={[styles.pillLabel, styles.pillLabelBase]}>{identity.city} · your base</Text>
+            </View>
+          </View>
+          {otherCities.map((a) => {
+            const on = extraAreas.includes(a);
+            return (
+              <Pressable key={a} onPress={() => toggleArea(a)} style={[styles.pill, on ? styles.pillActive : null]}>
+                <View style={styles.pillContentRow}>
+                  {on && <CheckGlyph tone={color.primary} />}
+                  <Text style={[styles.pillLabel, on ? styles.pillLabelActive : null]}>{a}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
         </View>
       </FormSection>
     </View>
@@ -141,8 +140,6 @@ const styles = StyleSheet.create({
   cardHeaderRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm, flexWrap: 'wrap' },
   fieldNote: { marginTop: space.xs, fontFamily: font.body, fontSize: fontSize.sm, lineHeight: lineHeight.sm, color: color.inkMuted },
 
-  input: { marginTop: space.xs, backgroundColor: color.canvas, borderWidth: 1, borderColor: color.border, borderRadius: radius.lg, paddingHorizontal: space.md, paddingVertical: space.sm, fontFamily: font.body, fontSize: fontSize.base, color: color.ink },
-
   searchInput: { marginTop: space.sm, borderWidth: 1, borderColor: color.border, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.sm, fontFamily: font.body, fontSize: fontSize.sm, color: color.ink, backgroundColor: color.surfaceSunken },
 
   /* pills — natural tag-wrap, plus a blocked state and an inline check glyph that the
@@ -150,15 +147,16 @@ const styles = StyleSheet.create({
   pillGroupWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.sm },
   pill: { borderWidth: 1, borderColor: color.border, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.xs + 2, alignItems: 'center', justifyContent: 'center' },
   pillActive: { backgroundColor: color.primaryFaint, borderColor: color.primary },
+  pillBase: { backgroundColor: color.primary, borderColor: color.primary },
   pillBlocked: { opacity: 0.45 },
   pillContentRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   pillLabel: { fontFamily: font.bodyMedium, fontSize: fontSize.sm, color: color.inkMuted, textAlign: 'center' },
   pillLabelActive: { color: color.primary },
+  pillLabelBase: { color: color.onPrimary },
 
   /* capability count */
   capCount: { fontFamily: font.mono, fontSize: fontSize.micro, color: color.inkFaint },
   capCountReady: { color: color.primary },
 
-  /* add service area */
-  addAreaRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm },
+  selectAll: { fontFamily: font.bodyMedium, fontSize: fontSize.sm, color: color.primary },
 });

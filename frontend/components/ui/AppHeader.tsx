@@ -19,10 +19,19 @@ import {
   iconSize,
 } from './tokens';
 import { AvatarChip, initials } from './AvatarChip';
-import type { Business, TrustTier } from '../../lib/types';
+import type { Business, BusinessStatus, CredibilityBlock } from '../../lib/types';
 
-function tierLabel(tier: TrustTier | null): string {
-  return tier === null ? 'Unrated' : `Tier ${tier}`;
+const STATUS_LABEL: Record<BusinessStatus, string> = {
+  UNVERIFIED: 'Unverified',
+  PENDING: 'Pending',
+  VERIFIED: 'Verified',
+  REJECTED: 'Rejected',
+  EXPIRED: 'Expired',
+};
+
+/** "Verified · Tier 2", or just the status while no tier has been earned. */
+function standingLabel({ status, tier }: CredibilityBlock): string {
+  return tier === null ? STATUS_LABEL[status] : `${STATUS_LABEL[status]} · Tier ${tier}`;
 }
 
 interface NavItem {
@@ -33,7 +42,9 @@ interface NavItem {
 }
 
 export interface AppHeaderProps {
-  viewer: Business;
+  /** The logged-in business. Null while it loads, or if the account has none yet — the
+   *  account block is left out rather than showing a placeholder identity. */
+  viewer: Business | null;
   /** Unread alert count shown on the Alerts nav item's badge. */
   alertCount?: number;
 }
@@ -43,7 +54,7 @@ export default function AppHeader({ viewer, alertCount = 0 }: AppHeaderProps) {
   const pathname = usePathname();
   const { width } = useWindowDimensions();
   const isWide = width >= breakpoint.desktop;
-  const name = viewer.displayName ?? viewer.registeredName;
+  const name = viewer ? viewer.displayName ?? viewer.registeredName : '';
 
   const primaryNav: NavItem[] = [
     { label: 'Home', href: '/home', Icon: House },
@@ -97,13 +108,17 @@ export default function AppHeader({ viewer, alertCount = 0 }: AppHeaderProps) {
 
           {renderNavItem(alertsNav)}
 
-          <View style={styles.profileChip}>
-            <AvatarChip label={initials(name)} size={32} />
-            <View style={{ minWidth: 0 }}>
-              <Text style={styles.profileChipName} numberOfLines={1}>{name}</Text>
-              <Text style={styles.profileChipTier}>Verified · {tierLabel(viewer.credibility.tier)}</Text>
+          {viewer && (
+            <View style={styles.profileChip}>
+              <AvatarChip label={initials(name)} size={32} />
+              <View style={{ minWidth: 0 }}>
+                <Text style={styles.profileChipName} numberOfLines={1}>{name}</Text>
+                <Text style={[styles.profileChipTier, viewer.credibility.status === 'VERIFIED' ? styles.profileChipVerified : null]}>
+                  {standingLabel(viewer.credibility)}
+                </Text>
+              </View>
             </View>
-          </View>
+          )}
         </View>
       </View>
     </View>
@@ -148,5 +163,6 @@ const styles = StyleSheet.create({
 
   profileChip: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minWidth: 0 },
   profileChipName: { fontFamily: font.bodyMedium, fontSize: fontSize.sm, color: color.ink },
-  profileChipTier: { fontFamily: font.mono, fontSize: 10, letterSpacing: letterSpacing.label, textTransform: 'uppercase', color: color.primary },
+  profileChipTier: { fontFamily: font.mono, fontSize: 10, letterSpacing: letterSpacing.label, textTransform: 'uppercase', color: color.inkMuted },
+  profileChipVerified: { color: color.primary },
 });

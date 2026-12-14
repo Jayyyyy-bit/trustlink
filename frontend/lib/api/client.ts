@@ -1,8 +1,12 @@
 // lib/api/client.ts
-// Typed fetch wrapper for the backend in backend/. Every call attaches the stored access
-// token and, on a 401, tries one silent refresh (via POST /auth/refresh) before retrying
-// the original request once. Auth endpoints themselves (`skipAuth`) never go through that
-// retry — a bad login/signup/refresh is a real 401, not an expired session.
+// Typed fetch wrapper for the backend in backend/. Every call attaches the access token
+// and, when there isn't one or it gets a 401, renews it once via POST /auth/refresh. Auth
+// endpoints themselves (`skipAuth`) never do that — a bad login/signup is a real 401, not an
+// expired session.
+//
+// If renewal is refused the session is over: tokens are dropped and `onSessionEnd` listeners
+// fire. A renewal that fails for any other reason (offline, server down) proves nothing
+// about the session, so it's left intact.
 
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -12,47 +16,60 @@ const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
 const ACCESS_TOKEN_KEY = 'trustlink.accessToken';
 const REFRESH_TOKEN_KEY = 'trustlink.refreshToken';
 
-// expo-secure-store has no web backing (its web module is an empty stub), so calling it on
-// web throws. Falling back to an in-memory map keeps the "never localStorage/sessionStorage"
-// rule true there too — the session just doesn't survive a page refresh on web.
-const memoryStore = new Map<string, string>();
-const hasSecureStore = Platform.OS !== 'web';
+// Native keeps both tokens in the device's secure store. Web has no equivalent, so there the
+// refresh token lives in an httpOnly cookie that the backend sets and only the browser can
+// read (see backend/src/lib/session-transport.ts). The access token is held in memory; a
+// page reload drops it and the cookie gets a new one.
+const IS_WEB = Platform.OS === 'web';
+let webAccessToken: string | null = null;
 
-async function getStoredItem(key: string): Promise<string | null> {
-  if (hasSecureStore) return SecureStore.getItemAsync(key);
-  return memoryStore.get(key) ?? null;
+async function getAccessToken(): Promise<string | null> {
+  return IS_WEB ? webAccessToken : SecureStore.getItemAsync(ACCESS_TOKEN_KEY);
 }
 
-async function setStoredItem(key: string, value: string): Promise<void> {
-  if (hasSecureStore) {
-    await SecureStore.setItemAsync(key, value);
-    return;
-  }
-  memoryStore.set(key, value);
-}
-
-async function deleteStoredItem(key: string): Promise<void> {
-  if (hasSecureStore) {
-    await SecureStore.deleteItemAsync(key);
-    return;
-  }
-  memoryStore.delete(key);
+async function setAccessToken(token: string): Promise<void> {
+  if (IS_WEB) webAccessToken = token;
+  else await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, token);
 }
 
 export interface AuthTokens {
   accessToken: string;
-  refreshToken: string;
+  /** Absent on web, where the backend puts it in a cookie instead. */
+  refreshToken?: string;
 }
 
 export async function storeTokens(tokens: AuthTokens): Promise<void> {
+  await setAccessToken(tokens.accessToken);
+  if (!IS_WEB && tokens.refreshToken) {
+    await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, tokens.refreshToken);
+  }
+}
+
+async function clearTokens(): Promise<void> {
+  if (IS_WEB) {
+    webAccessToken = null;
+    return;
+  }
   await Promise.all([
-    setStoredItem(ACCESS_TOKEN_KEY, tokens.accessToken),
-    setStoredItem(REFRESH_TOKEN_KEY, tokens.refreshToken),
+    SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY),
+    SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY),
   ]);
 }
 
-export async function clearTokens(): Promise<void> {
-  await Promise.all([deleteStoredItem(ACCESS_TOKEN_KEY), deleteStoredItem(REFRESH_TOKEN_KEY)]);
+const sessionEndListeners = new Set<() => void>();
+
+/** Calls `listener` whenever the session turns out to be gone. Returns an unsubscribe. */
+export function onSessionEnd(listener: () => void): () => void {
+  sessionEndListeners.add(listener);
+  return () => {
+    sessionEndListeners.delete(listener);
+  };
+}
+
+async function endSession(): Promise<ApiError> {
+  await clearTokens();
+  sessionEndListeners.forEach((listener) => listener());
+  return new ApiError(401, 'Your session has ended. Log in again.');
 }
 
 export class ApiError extends Error {
@@ -68,7 +85,8 @@ export class ApiError extends Error {
 export interface ApiRequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
-  /** Skips attaching an access token and skips the 401-refresh retry — for /auth/* itself. */
+  /** Skips the access token and the 401-refresh retry, and lets the browser send and store
+   *  the refresh cookie — for /auth/* itself. */
   skipAuth?: boolean;
 }
 
@@ -77,8 +95,11 @@ async function rawRequest<T>(path: string, options: ApiRequestOptions, accessTok
     method: options.method ?? 'GET',
     headers: {
       'Content-Type': 'application/json',
+      ...(IS_WEB ? { 'X-TrustLink-Client': 'web' } : {}),
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     },
+    // Only /auth/* sets or reads the refresh cookie.
+    ...(IS_WEB && options.skipAuth ? { credentials: 'include' as const } : {}),
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
 
@@ -99,15 +120,15 @@ let refreshInFlight: Promise<string> | null = null;
 async function refreshAccessToken(): Promise<string> {
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
-      const refreshToken = await getStoredItem(REFRESH_TOKEN_KEY);
-      if (!refreshToken) throw new ApiError(401, 'No refresh token available');
+      const refreshToken = IS_WEB ? undefined : await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+      if (!IS_WEB && !refreshToken) throw new ApiError(401, 'No refresh token available');
 
       const data = await rawRequest<{ accessToken: string; expiresIn: number }>(
         '/auth/refresh',
         { method: 'POST', body: { refreshToken }, skipAuth: true },
         null,
       );
-      await setStoredItem(ACCESS_TOKEN_KEY, data.accessToken);
+      await setAccessToken(data.accessToken);
       return data.accessToken;
     })().finally(() => {
       refreshInFlight = null;
@@ -116,22 +137,92 @@ async function refreshAccessToken(): Promise<string> {
   return refreshInFlight;
 }
 
-export async function apiFetch<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-  const accessToken = options.skipAuth ? null : await getStoredItem(ACCESS_TOKEN_KEY);
+const isUnauthorized = (err: unknown) => err instanceof ApiError && err.status === 401;
 
+async function renewSession(): Promise<string> {
   try {
-    return await rawRequest<T>(path, options, accessToken);
+    return await refreshAccessToken();
   } catch (err) {
-    if (!(err instanceof ApiError) || err.status !== 401 || options.skipAuth) {
-      throw err;
-    }
+    throw isUnauthorized(err) ? await endSession() : err;
+  }
+}
 
+/** Runs `send` with the access token, renewing the session once if it is refused. */
+async function withSession<T>(send: (accessToken: string | null) => Promise<T>): Promise<T> {
+  const storedToken = await getAccessToken();
+  if (storedToken) {
     try {
-      const newAccessToken = await refreshAccessToken();
-      return await rawRequest<T>(path, options, newAccessToken);
-    } catch {
-      await clearTokens();
-      throw err;
+      return await send(storedToken);
+    } catch (err) {
+      if (!isUnauthorized(err)) throw err;
     }
   }
+
+  const newToken = await renewSession();
+  try {
+    return await send(newToken);
+  } catch (err) {
+    // Refused even with a brand-new token, e.g. the account no longer exists.
+    throw isUnauthorized(err) ? await endSession() : err;
+  }
+}
+
+export async function apiFetch<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  if (options.skipAuth) return rawRequest<T>(path, options, null);
+  return withSession((token) => rawRequest<T>(path, options, token));
+}
+
+// fetch can't report how much of a request body has gone out, so uploads use XMLHttpRequest.
+function uploadRequest<T>(
+  path: string,
+  body: Blob,
+  contentType: string,
+  accessToken: string | null,
+  onProgress: (fraction: number) => void,
+  signal: AbortSignal,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${BASE_URL}${path}`);
+    xhr.setRequestHeader('Content-Type', contentType);
+    if (IS_WEB) xhr.setRequestHeader('X-TrustLink-Client', 'web');
+    if (accessToken) xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
+    };
+    xhr.onload = () => {
+      let data: { error?: unknown } | null = null;
+      try {
+        data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        // Not JSON (e.g. a proxy's error page): fall through to the generic message below.
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data as T);
+      } else {
+        reject(new ApiError(xhr.status, typeof data?.error === 'string' ? data.error : `Request failed with status ${xhr.status}`));
+      }
+    };
+    xhr.onerror = () => reject(new Error('Network request failed'));
+    xhr.onabort = () => reject(new DOMException('Upload cancelled', 'AbortError'));
+
+    if (signal.aborted) {
+      reject(new DOMException('Upload cancelled', 'AbortError'));
+      return;
+    }
+    signal.addEventListener('abort', () => xhr.abort(), { once: true });
+    xhr.send(body);
+  });
+}
+
+/** POSTs a file as the raw request body, reporting progress from 0 to 1. */
+export function apiUpload<T>(
+  path: string,
+  body: Blob,
+  contentType: string,
+  onProgress: (fraction: number) => void,
+  signal: AbortSignal,
+): Promise<T> {
+  return withSession((token) => uploadRequest<T>(path, body, contentType, token, onProgress, signal));
 }
