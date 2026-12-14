@@ -7,7 +7,7 @@ import { SkeletonBlock } from '../components/ui/Skeleton';
 import SavedRequests from '../features/saved/SavedRequests';
 import type { FeedBuyer } from '../features/home-feed/types';
 import { ApiError } from '../lib/api/client';
-import { getBusiness } from '../lib/api/businesses';
+import { getBusinesses } from '../lib/api/businesses';
 import { getMe } from '../lib/api/me';
 import { listSavedRequirements, unsaveRequirement } from '../lib/api/requirements';
 import type { Business, BusinessId, Requirement } from '../lib/types';
@@ -28,8 +28,7 @@ export default function SavedRoute() {
     try {
       const [me, requirements] = await Promise.all([getMe(), listSavedRequirements()]);
       const buyerIds = Array.from(new Set(requirements.map((r) => r.buyerId)));
-      const buyers = await Promise.all(buyerIds.map((id) => getBusiness(id)));
-      setData({ viewer: me.business, requirements, buyers: Object.fromEntries(buyers.map((b) => [b.id, b])) });
+      setData({ viewer: me.business, requirements, buyers: await getBusinesses(buyerIds) });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load your saved requests.');
     }

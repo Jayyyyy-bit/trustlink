@@ -116,8 +116,8 @@ quotationsRouter.post('/', authenticate, requireVerifiedBusiness, async (req, re
     return;
   }
 
-  const { rows: requirementRows } = await pool.query<{ id: string; status: string; closing_at: Date }>(
-    'SELECT id, status, closing_at FROM requirements WHERE ref = $1',
+  const { rows: requirementRows } = await pool.query<{ id: string; buyer_id: string; status: string; closing_at: Date }>(
+    'SELECT id, buyer_id, status, closing_at FROM requirements WHERE ref = $1',
     [requirementRef],
   );
   const requirement = requirementRows[0];
@@ -125,8 +125,25 @@ quotationsRouter.post('/', authenticate, requireVerifiedBusiness, async (req, re
     res.status(404).json({ error: 'Request not found' });
     return;
   }
+  // A business quoting its own request is shill bidding; in a sealed process nobody else could
+  // tell. Refused here, not just hidden in the UI.
+  if (requirement.buyer_id === req.businessId) {
+    res.status(403).json({ error: 'You cannot quote your own request' });
+    return;
+  }
   if (requirement.status !== 'OPEN' || requirement.closing_at.getTime() <= Date.now()) {
     res.status(409).json({ error: 'Request is closed' });
+    return;
+  }
+
+  // One live quotation per business per request. A withdrawn one doesn't count, so a business
+  // that pulled its quotation can send a new one.
+  const { rowCount: alreadyQuoted } = await pool.query(
+    "SELECT 1 FROM quotations WHERE requirement_id = $1 AND respondent_id = $2 AND status <> 'WITHDRAWN' LIMIT 1",
+    [requirement.id, req.businessId],
+  );
+  if (alreadyQuoted) {
+    res.status(409).json({ error: 'You have already sent a quotation for this request' });
     return;
   }
 
@@ -227,12 +244,32 @@ quotationsRouter.post('/:ref/withdraw', authenticate, async (req, res) => {
     payload: { ref: row.ref, withdrawnAt: withdrawnAt.toISOString() },
   });
 
-  const { rows: updatedRows } = await pool.query<QuotationRow>(
-    `UPDATE quotations SET status = 'WITHDRAWN', withdrawn_at = $1 WHERE id = $2
-     RETURNING ${QUOTATION_COLUMNS}`,
-    [withdrawnAt, row.id],
-  );
-  const updated = updatedRows[0];
+  // The status change and the buyer-facing count move together: the sealed count is live
+  // quotations only.
+  const client = await pool.connect();
+  let updated: QuotationRow | undefined;
+  try {
+    await client.query('BEGIN');
+    const { rows: updatedRows } = await client.query<QuotationRow>(
+      `UPDATE quotations SET status = 'WITHDRAWN', withdrawn_at = $1 WHERE id = $2
+       RETURNING ${QUOTATION_COLUMNS}`,
+      [withdrawnAt, row.id],
+    );
+    updated = updatedRows[0];
+    await client.query(
+      `UPDATE requirements r
+       SET quotation_count = (SELECT COUNT(*) FROM quotations q WHERE q.requirement_id = r.id AND q.status <> 'WITHDRAWN'),
+           last_quotation_at = (SELECT MAX(q.submitted_at) FROM quotations q WHERE q.requirement_id = r.id AND q.status <> 'WITHDRAWN')
+       WHERE r.id = $1`,
+      [row.requirement_id],
+    );
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
   if (!updated) {
     throw new Error('quotation update returned no row');
   }

@@ -17,7 +17,7 @@ import {
 import { USE_MOCK_DATA } from '../lib/api/flags';
 import { ApiError } from '../lib/api/client';
 import { getRequirement, listSavedRequirements, saveRequirement, unsaveRequirement } from '../lib/api/requirements';
-import { getBusiness } from '../lib/api/businesses';
+import { getBusiness, getBusinesses } from '../lib/api/businesses';
 import { getMe } from '../lib/api/me';
 import { getMyQuotations, withdrawQuotation } from '../lib/api/quotations';
 import type { Business, BusinessId, LedgerEntry, Quotation, Requirement } from '../lib/types';
@@ -58,8 +58,7 @@ export default function RequirementRoute() {
 
       if (released) {
         const respondentIds = Array.from(new Set(released.map((q) => q.respondentId)));
-        const businesses = await Promise.all(respondentIds.map((id) => getBusiness(id)));
-        const respondents = Object.fromEntries(businesses.map((b) => [b.id, b])) as Record<BusinessId, Respondent>;
+        const respondents = (await getBusinesses(respondentIds)) as Record<BusinessId, Respondent>;
         setData({ requirement, quotations: released, buyer: null, respondents, ownQuotation: null, ledgerEntry: null, saved: false, isOwner });
         return;
       }
