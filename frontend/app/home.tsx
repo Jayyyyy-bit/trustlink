@@ -129,6 +129,8 @@ export default function HomeRoute() {
       quotedIds={data.quotedIds}
       onToggleSave={toggleSave}
       onManageRequirements={() => router.push('/requirements')}
+      onViewProfile={() => router.push({ pathname: '/business', params: { id: data.viewer!.id } })}
+      onEditCapabilities={() => router.push({ pathname: '/business', params: { id: data.viewer!.id } })}
       onPostRequirement={() => router.push('/post-requirement')}
       onSelectRequirement={(requirementId) => {
         const ref = refToByRequirementId.get(requirementId);

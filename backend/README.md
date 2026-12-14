@@ -133,13 +133,13 @@ All of the below sit behind `authenticate`; routes marked (verified) also requir
   category, contactPerson, contactMobile, capabilities). GET returns `{ step, data, updatedAt }`,
   or `null` when nothing is saved. Deleted when `POST /businesses` succeeds.
 - `POST /businesses/documents?type=&filename=` — upload one verification document
-  (`DTI`, `SEC`, `BIR` or `MAYORS_PERMIT`) from onboarding. The body is the file itself,
+  (`DTI`, `SEC`, `CDA`, `BIR` or `MAYORS_PERMIT`) from onboarding. The body is the file itself,
   sent with its own `Content-Type` (PDF, JPEG, PNG, WebP or HEIC), at most 10 MB; the bytes
   are checked against the claimed type. Replaces an earlier upload of the same type.
   `GET /businesses/documents` lists what's uploaded (metadata only) and
   `DELETE /businesses/documents/:type` removes one before submitting. After
   `POST /businesses` they are final. `POST /businesses` itself returns 400 unless the
-  required ones are there: DTI for a sole proprietorship, SEC otherwise, plus BIR.
+  required ones are there: DTI for a sole proprietorship, SEC for a partnership or corporation, CDA for a cooperative, plus BIR.
 - `POST /requirements` (verified) — creates and publishes a requirement in one
   step: sets `status = OPEN`, stamps `published_at`, and appends a
   `REQUIREMENT_PUBLISHED` ledger entry.

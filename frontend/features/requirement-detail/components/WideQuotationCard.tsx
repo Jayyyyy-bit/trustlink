@@ -1,5 +1,6 @@
 // features/requirement-detail/components/WideQuotationCard.tsx
 
+import { plural } from '../../../lib/plural';
 import { View, Text, StyleSheet } from 'react-native';
 import { color, font, fontSize, letterSpacing, space, radius, elevation } from '../../../components/ui/tokens';
 import type { Quotation } from '../../../lib/types';
@@ -60,7 +61,7 @@ export function WideQuotationCard({
             </View>
           </View>
           <Text style={sharedStyles.mutedSmall}>
-            {respondent.credibility.requirementsPosted} requests posted · {respondent.credibility.quotationsAwarded} awarded on Trustlink
+            {plural(respondent.credibility.requirementsPosted, 'request')} posted · {respondent.credibility.quotationsAwarded} awarded on Trustlink
           </Text>
         </View>
         <View style={styles.wideQuoteHeaderTags}>

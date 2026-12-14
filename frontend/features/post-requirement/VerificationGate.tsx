@@ -1,44 +1,62 @@
 // features/post-requirement/VerificationGate.tsx
-// Shown instead of the post form when the poster's business isn't VERIFIED. The backend
-// refuses a publish from an unverified business (requireVerifiedBusiness), so letting them
-// fill in the whole form first only to be refused at the end wastes their time. The link goes
-// to the business profile, the one place the verification status and its dates are shown.
+// Shown instead of a form when the viewer's business isn't VERIFIED. The backend refuses both
+// publishing a request and submitting a quotation from an unverified business
+// (requireVerifiedBusiness), so letting them fill in the whole form first only to be refused at
+// the end wastes their time. The link goes to the business profile, the one place the
+// verification status and its dates are shown.
 
 import { View, Text, StyleSheet } from 'react-native';
 import { font, fontSize, lineHeight, letterSpacing, space, radius, layout, color } from '../../components/ui/tokens';
 import type { BusinessStatus } from '../../lib/types';
 import { ActionButton } from './components/ActionButton';
 
-const COPY: Record<BusinessStatus, { title: string; body: string }> = {
-  PENDING: {
-    title: 'Posting opens once your verification is complete',
-    body: 'We are checking your documents, usually within one working day. You can browse requests in the meantime.',
-  },
-  UNVERIFIED: {
-    title: 'Posting opens once your business is verified',
-    body: 'Finish setting up your business and submit your documents. Posting opens as soon as they are checked.',
-  },
-  REJECTED: {
-    title: 'Posting is closed while your verification is not approved',
-    body: 'Your business was not verified, so it cannot post requests yet. Open your verification status to see where it stands.',
-  },
-  EXPIRED: {
-    title: 'Posting is closed until your verification is renewed',
-    body: 'Your verification has expired and is due for a re-check. Posting reopens once it is renewed.',
-  },
-  VERIFIED: { title: '', body: '' },
+export type GatedAction = 'post' | 'quote';
+
+const VERB: Record<GatedAction, { noun: string; browse: string }> = {
+  post: { noun: 'Posting', browse: 'post requests' },
+  quote: { noun: 'Quotations', browse: 'send quotations' },
 };
+
+function copyFor(status: BusinessStatus, action: GatedAction): { title: string; body: string } {
+  const { noun, browse } = VERB[action];
+  switch (status) {
+    case 'PENDING':
+      return {
+        title: `${noun} open once your verification is complete`,
+        body: 'We are checking your documents, usually within one working day. You can browse requests in the meantime.',
+      };
+    case 'UNVERIFIED':
+      return {
+        title: `${noun} open once your business is verified`,
+        body: `Finish setting up your business and submit your documents. ${noun} open as soon as they are checked.`,
+      };
+    case 'REJECTED':
+      return {
+        title: `${noun} closed while your verification is not approved`,
+        body: `Your business was not verified, so it cannot ${browse} yet. Open your verification status to see where it stands.`,
+      };
+    case 'EXPIRED':
+      return {
+        title: `${noun} closed until your verification is renewed`,
+        body: `Your verification has expired and is due for a re-check. ${noun} reopen once it is renewed.`,
+      };
+    case 'VERIFIED':
+      return { title: '', body: '' };
+  }
+}
 
 export function VerificationGate({
   status,
+  action = 'post',
   onViewStatus,
   onBack,
 }: {
   status: BusinessStatus;
+  action?: GatedAction;
   onViewStatus: () => void;
   onBack: () => void;
 }) {
-  const { title, body } = COPY[status];
+  const { title, body } = copyFor(status, action);
   return (
     <View style={styles.root}>
       <View style={styles.card}>
@@ -47,7 +65,7 @@ export function VerificationGate({
         <Text style={styles.body}>{body}</Text>
         <View style={styles.actions}>
           <ActionButton label="View verification status" variant="primary" onPress={onViewStatus} />
-          <ActionButton label="Back to home" variant="outline" onPress={onBack} />
+          <ActionButton label="Back" variant="outline" onPress={onBack} />
         </View>
       </View>
     </View>

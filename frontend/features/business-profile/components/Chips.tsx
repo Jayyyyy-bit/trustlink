@@ -30,6 +30,10 @@ export function RemovableChip({ label, onRemove }: { label: string; onRemove: ()
 }
 
 const styles = StyleSheet.create({
+  toggleChip: { borderWidth: 1, borderColor: color.border, borderRadius: radius.pill, backgroundColor: color.surface, paddingHorizontal: space.md, paddingVertical: space.xs },
+  toggleChipOn: { borderColor: color.primaryBorder, backgroundColor: color.primaryFaint },
+  toggleChipLabel: { fontFamily: font.bodyMedium, fontSize: fontSize.sm, color: color.inkMuted },
+  toggleChipLabelOn: { color: color.primary },
   staticChip: { borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: color.surfaceSunken },
   staticChipOutline: { backgroundColor: 'transparent', borderWidth: 1, borderColor: color.border },
   staticChipLabel: { fontFamily: font.bodyMedium, fontSize: fontSize.sm, color: color.ink },
@@ -45,3 +49,29 @@ const styles = StyleSheet.create({
   },
   removableChipButton: { width: 18, height: 18, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: color.border },
 });
+
+/** A chip that can be switched on and off, for picking from a fixed list. `locked` chips are
+ *  always on and can't be turned off. */
+export function ToggleChip({
+  label,
+  selected,
+  locked = false,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  locked?: boolean;
+  onPress?: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={locked ? undefined : onPress}
+      disabled={locked}
+      accessibilityRole="button"
+      accessibilityState={{ selected, disabled: locked }}
+      style={[styles.toggleChip, selected ? styles.toggleChipOn : null]}
+    >
+      <Text style={[styles.toggleChipLabel, selected ? styles.toggleChipLabelOn : null]}>{locked ? `${label} · your base` : label}</Text>
+    </Pressable>
+  );
+}

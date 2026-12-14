@@ -179,8 +179,8 @@ export function DocumentsScreen({ business, onSubmit, reportContinue }: Document
           />
           <FormDivider />
           <DocumentUploadRow
-            name="BIR certificate of registration"
-            help="Form 2303. We read your TIN from it — no need to type it anywhere."
+            name="BIR Form 2303 (certificate of registration)"
+            help="Required for every business type. We read your TIN from it — no need to type it anywhere."
             required
             slot={bir}
             onPick={() => pick('BIR')}

@@ -1,18 +1,38 @@
-// features/home-feed/components/CtaBanner.tsx
 import { StyleSheet, Text, View } from 'react-native';
 import { color, font, fontSize, radius, space } from '../../../components/ui/tokens';
+import type { BusinessStatus } from '../../../lib/types';
 import { FeedButton } from './FeedButton';
 
-export function CtaBanner({ onPostRequirement }: { onPostRequirement?: () => void }) {
+/** Posting needs a VERIFIED business, so until then the banner says so and points at the
+ *  verification status instead of offering a button that leads to a refusal. */
+export function CtaBanner({
+  status,
+  onPostRequirement,
+  onViewVerification,
+}: {
+  status: BusinessStatus;
+  onPostRequirement?: () => void;
+  onViewVerification?: () => void;
+}) {
+  const verified = status === 'VERIFIED';
   return (
     <View style={styles.ctaBanner}>
       <View style={{ flexShrink: 1, minWidth: 200, gap: space.xs }}>
-        <Text style={styles.ctaTitle}>Need suppliers, contractors, or business partners?</Text>
-        <Text style={styles.ctaSubtitle}>Reach verified businesses in your industry.</Text>
+        <Text style={styles.ctaTitle}>
+          {verified ? 'Need suppliers, contractors, or business partners?' : 'Posting opens once you are verified'}
+        </Text>
+        <Text style={styles.ctaSubtitle}>
+          {verified
+            ? 'Reach verified businesses in your industry.'
+            : 'You can browse requests now. Posting one opens as soon as your verification is complete.'}
+        </Text>
       </View>
       <View style={styles.ctaActions}>
-        <FeedButton label="Post a Request" variant="primary" onPress={onPostRequirement} />
-        <FeedButton label="Use Previous Request" variant="outline" onPress={() => {}} />
+        {verified ? (
+          <FeedButton label="Post a Request" variant="primary" onPress={onPostRequirement} />
+        ) : (
+          <FeedButton label="View verification status" variant="outline" onPress={onViewVerification} />
+        )}
       </View>
     </View>
   );

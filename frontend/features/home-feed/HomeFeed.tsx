@@ -1,39 +1,24 @@
 // features/home-feed/HomeFeed.tsx
-// The authenticated business's main feed. One component, phone stack below
-// breakpoint.desktop, wide dashboard at/above it — same pattern as RequirementDetail.tsx.
+// The authenticated business's main feed. Every section is built once, below, and the phone
+// and wide layouts only decide where each one sits — so the two can't drift apart. Phone stacks
+// them; at/above breakpoint.desktop they sit in three columns (profile + stats | feed + your
+// requests + recently closed | closing soon + how matching works).
 // Rebuilt from docs/design/Trustlink Home Feed.dc.html: same cards, same sections, same
-// hierarchy as the design. Literal icon glyphs are dropped in favour of RN-native
-// affordances (dots, badges, pills, initials chips) — the precedent RequirementDetail.tsx
-// already set, since this project has no react-native-svg dependency.
+// hierarchy as the design.
+//
+// Every section has a real empty state (EmptyBlock) rather than a heading over blank space.
+//
+// The top nav chrome (logo, search, primary nav, account block) lives in AppHeader, mounted
+// once above this screen by app/_layout.tsx. The category filter row sits in page content and,
+// on web, sticks to the top of this screen's own scroll area; the sidebars dock beneath it,
+// taking their offset from its measured height.
 
 import { useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  Pressable,
-  StyleSheet,
-  Platform,
-  useWindowDimensions,
-} from 'react-native';
+import type { ReactNode } from 'react';
+import { View, Text, ScrollView, Pressable, StyleSheet, Platform, useWindowDimensions } from 'react-native';
 import type { ViewStyle } from 'react-native';
-import {
-  color,
-  font,
-  fontSize,
-  letterSpacing,
-  radius,
-  space,
-  layout,
-  breakpoint,
-} from '../../components/ui/tokens';
-import type {
-  Business,
-  BusinessId,
-  Requirement,
-  MessageThread,
-  Message,
-} from '../../lib/types';
+import { color, font, fontSize, letterSpacing, radius, space, layout, breakpoint } from '../../components/ui/tokens';
+import type { Business, BusinessId, Requirement, MessageThread, Message } from '../../lib/types';
 import type { FeedBuyer } from './types';
 import { formatCompactCountdown } from './format';
 import { ChatWidget } from './components/ChatWidget';
@@ -41,6 +26,7 @@ import { CategoryPills } from './components/CategoryPills';
 import { ProfileCard } from './components/ProfileCard';
 import { ActivityStatsCard } from './components/ActivityStatsCard';
 import { CtaBanner } from './components/CtaBanner';
+import { EmptyBlock } from './components/EmptyBlock';
 import { RequirementCard } from './components/RequirementCard';
 import { MyRequirementRow } from './components/MyRequirementRow';
 import { ClosedRequirementRow } from './components/ClosedRequirementRow';
@@ -64,6 +50,10 @@ export interface HomeFeedProps {
   /** Opens the full list of the viewer's own requirements. */
   onManageRequirements?: () => void;
   onSelectRequirement?: (requirementId: string) => void;
+  /** Opens the viewer's own business profile (also where verification status is shown). */
+  onViewProfile?: () => void;
+  /** Opens the profile where capabilities can be edited. */
+  onEditCapabilities?: () => void;
   /** Ids of the requirements the viewer has saved. */
   savedIds?: ReadonlySet<string>;
   /** Called with the new state: true to save, false to remove. */
@@ -72,12 +62,13 @@ export interface HomeFeedProps {
   quotedIds?: ReadonlySet<string>;
 }
 
-/* ─── Shared state hook ─────────────────────────────── */
-
 const NO_IDS: ReadonlySet<string> = new Set();
 
-function useHomeFeed(props: HomeFeedProps) {
-  const { requirements } = props;
+/* ─── Sections ──────────────────────────────────────── */
+
+function useSections(props: HomeFeedProps) {
+  const { viewer, requirements, myRequirements, recentlyClosed, requirementBuyers } = props;
+
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -85,20 +76,17 @@ function useHomeFeed(props: HomeFeedProps) {
   }, []);
 
   const [categoryFilter, setCategoryFilter] = useState('All');
-  const saved: ReadonlySet<string> = props.savedIds ?? NO_IDS;
-  const quoted: ReadonlySet<string> = props.quotedIds ?? NO_IDS;
+  const saved = props.savedIds ?? NO_IDS;
+  const quoted = props.quotedIds ?? NO_IDS;
+  const verified = viewer.credibility.status === 'VERIFIED';
 
   const categoryNames = Array.from(new Set(requirements.map((r) => r.category)));
   const categories = ['All', ...categoryNames].map((name) => ({
     name,
     count: name === 'All' ? requirements.length : requirements.filter((r) => r.category === name).length,
   }));
-
   const filtered = requirements.filter((r) => categoryFilter === 'All' || r.category === categoryFilter);
   const matchedCount = filtered.filter((r) => Boolean(r.matchReason)).length;
-  const resultLabel = `${filtered.length} Open · ${matchedCount} Matched to You`;
-
-  const toggleSave = (id: string) => props.onToggleSave?.(id, !saved.has(id));
 
   const closingSoon = requirements
     .map((r) => ({ requirement: r, ...formatCompactCountdown(r.closingAt, now) }))
@@ -106,237 +94,184 @@ function useHomeFeed(props: HomeFeedProps) {
     .sort((a, b) => a.hoursLeft - b.hoursLeft)
     .slice(0, 4);
 
-  return {
-    now,
-    categories,
-    categoryFilter,
-    setCategoryFilter,
-    filtered,
-    resultLabel,
-    saved,
-    quoted,
-    toggleSave,
-    closingSoon,
-  };
-}
+  const buyerName = (id: BusinessId) => requirementBuyers[id]?.displayName ?? requirementBuyers[id]?.registeredName ?? '';
 
-/* ─── Phone layout ───────────────────────────────────── */
+  // A filter row with nothing to filter is noise: only "All".
+  const pills =
+    categories.length > 1 ? (
+      <CategoryPills categories={categories} active={categoryFilter} onSelect={setCategoryFilter} />
+    ) : null;
 
-function PhoneHomeFeed(props: HomeFeedProps) {
-  const st = useHomeFeed(props);
-  const { viewer, myRequirements, recentlyClosed, requirementBuyers, messageThreads, messagesByThread } = props;
+  const profile = <ProfileCard viewer={viewer} onViewProfile={props.onViewProfile} />;
+  const stats = <ActivityStatsCard viewer={viewer} />;
+  const cta = (
+    <CtaBanner
+      status={viewer.credibility.status}
+      onPostRequirement={props.onPostRequirement}
+      onViewVerification={props.onViewProfile}
+    />
+  );
 
-  return (
-    <View style={styles.root}>
-    <ScrollView style={styles.root} contentContainerStyle={styles.scrollContent}>
-      <View style={styles.page}>
-        <CategoryPills categories={st.categories} active={st.categoryFilter} onSelect={st.setCategoryFilter} />
-        <ProfileCard viewer={viewer} />
-        <ActivityStatsCard viewer={viewer} />
-        <CtaBanner onPostRequirement={props.onPostRequirement} />
+  const opportunities = (
+    <View style={{ gap: space.md }}>
+      <View style={styles.sectionHeaderRow}>
+        <Text style={styles.sectionHeading}>Business Opportunities</Text>
+        {filtered.length > 0 && (
+          <Text style={styles.microLabel}>{`${filtered.length} Open · ${matchedCount} Matched to You`}</Text>
+        )}
+      </View>
+      {filtered.length === 0 ? (
+        <EmptyBlock
+          title="No open requests right now"
+          body={
+            verified
+              ? 'Requests from other businesses that match yours appear here as soon as they are posted. Keeping your capabilities up to date helps us match you.'
+              : 'Requests from other businesses appear here as they are posted. Sending quotations opens once your verification is complete.'
+          }
+          actionLabel={verified ? 'Update your capabilities' : undefined}
+          onAction={props.onEditCapabilities}
+        />
+      ) : (
+        filtered.map((r) => (
+          <RequirementCard
+            key={r.id}
+            requirement={r}
+            buyer={requirementBuyers[r.buyerId]}
+            now={now}
+            saved={saved.has(r.id)}
+            quoted={quoted.has(r.id)}
+            quotesLocked={!verified}
+            onToggleSave={() => props.onToggleSave?.(r.id, !saved.has(r.id))}
+            onSubmitQuotation={() => props.onSubmitQuotation?.(r.id)}
+            onSelect={() => props.onSelectRequirement?.(r.id)}
+          />
+        ))
+      )}
+    </View>
+  );
 
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionHeading}>Business Opportunities</Text>
-          <Text style={styles.microLabel}>{st.resultLabel}</Text>
-        </View>
+  const mine = (
+    <View style={styles.sectionBlock}>
+      <View style={styles.sectionHeaderRow}>
+        <Text style={styles.sectionHeading}>Your requests</Text>
+        {myRequirements.length > 0 && (
+          <Pressable onPress={props.onManageRequirements} accessibilityRole="link">
+            <Text style={styles.manageAllLink}>Manage all</Text>
+          </Pressable>
+        )}
+      </View>
+      {myRequirements.length === 0 ? (
+        <EmptyBlock
+          title="You haven't posted a request yet"
+          body={
+            verified
+              ? 'Post one and the verified businesses that match it are notified. Quotations stay sealed until it closes.'
+              : 'Posting opens once your verification is complete.'
+          }
+          actionLabel={verified ? 'Post a request' : 'View verification status'}
+          onAction={verified ? props.onPostRequirement : props.onViewProfile}
+        />
+      ) : (
         <View style={{ gap: space.md }}>
-          {st.filtered.map((r) => (
-            <RequirementCard
-              key={r.id}
-              requirement={r}
-              buyer={requirementBuyers[r.buyerId]}
-              now={st.now}
-              saved={st.saved.has(r.id)}
-              quoted={st.quoted.has(r.id)}
-              onToggleSave={() => st.toggleSave(r.id)}
-              onSubmitQuotation={() => props.onSubmitQuotation?.(r.id)}
-              onSelect={() => props.onSelectRequirement?.(r.id)}
+          {myRequirements.map((r) => (
+            <MyRequirementRow key={r.id} requirement={r} now={now} onOpen={() => props.onSelectRequirement?.(r.id)} />
+          ))}
+        </View>
+      )}
+    </View>
+  );
+
+  const closed = (
+    <View style={styles.sectionBlock}>
+      <View style={styles.sectionHeaderRow}>
+        <Text style={styles.sectionHeading}>Recently closed on Trustlink</Text>
+        <Text style={styles.microLabel}>Last 7 days</Text>
+      </View>
+      {recentlyClosed.length === 0 ? (
+        <EmptyBlock
+          title="Nothing has closed in the last 7 days"
+          body="When a buyer closes a request, its outcome is published here so you can see what actually gets awarded in your category."
+        />
+      ) : (
+        <>
+          <Text style={styles.mutedSmall}>
+            Outcomes are published once a buyer closes a request, so you can see what actually gets awarded in your
+            category.
+          </Text>
+          <View style={{ gap: space.md, marginTop: space.sm }}>
+            {recentlyClosed.map((r) => (
+              <ClosedRequirementRow key={r.id} requirement={r} buyerName={buyerName(r.buyerId)} now={now} />
+            ))}
+          </View>
+        </>
+      )}
+    </View>
+  );
+
+  const closing = (
+    <View style={styles.statsCard}>
+      <Text style={styles.microLabel}>Closing within 24 hours</Text>
+      {closingSoon.length === 0 ? (
+        <Text style={[styles.mutedSmall, { marginTop: space.sm }]}>Nothing you can quote closes in the next 24 hours.</Text>
+      ) : (
+        <View>
+          {closingSoon.map(({ requirement }) => (
+            <ClosingSoonItem
+              key={requirement.id}
+              requirement={requirement}
+              buyerName={buyerName(requirement.buyerId)}
+              now={now}
+              onSelect={() => props.onSelectRequirement?.(requirement.id)}
             />
           ))}
         </View>
-
-        <View style={styles.sectionBlock}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionHeading}>Your requests</Text>
-            <Pressable onPress={props.onManageRequirements}><Text style={styles.manageAllLink}>Manage all</Text></Pressable>
-          </View>
-          <View style={{ gap: space.md }}>
-            {myRequirements.length === 0 && (
-              <Text style={styles.mutedSmall}>You haven&apos;t posted a request yet.</Text>
-            )}
-            {myRequirements.map((r) => (
-              <MyRequirementRow key={r.id} requirement={r} now={st.now} onOpen={() => props.onSelectRequirement?.(r.id)} />
-            ))}
-          </View>
-        </View>
-
-        <View style={styles.sectionBlock}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionHeading}>Recently closed on Trustlink</Text>
-            <Text style={styles.microLabel}>Last 7 days</Text>
-          </View>
-          <Text style={styles.mutedSmall}>
-            Outcomes are published once a buyer closes a request, so you can see what actually gets awarded in
-            your category.
-          </Text>
-          <View style={{ gap: space.md, marginTop: space.sm }}>
-            {recentlyClosed.length === 0 && (
-              <Text style={styles.mutedSmall}>Nothing has closed in the last 7 days.</Text>
-            )}
-            {recentlyClosed.map((r) => (
-              <ClosedRequirementRow key={r.id} requirement={r} buyerName={requirementBuyers[r.buyerId]?.displayName ?? requirementBuyers[r.buyerId]?.registeredName ?? ''} now={st.now} />
-            ))}
-          </View>
-        </View>
-
-        <View style={styles.sectionBlock}>
-          <Text style={styles.microLabel}>Closing within 24 hours</Text>
-          <View>
-            {st.closingSoon.map(({ requirement }) => (
-              <ClosingSoonItem
-                key={requirement.id}
-                requirement={requirement}
-                buyerName={requirementBuyers[requirement.buyerId]?.displayName ?? requirementBuyers[requirement.buyerId]?.registeredName ?? ''}
-                now={st.now}
-                onSelect={() => props.onSelectRequirement?.(requirement.id)}
-              />
-            ))}
-          </View>
-        </View>
-
-        <HowMatchingWorksCard />
-      </View>
-    </ScrollView>
-    <ChatWidget threads={messageThreads} messagesByThread={messagesByThread} viewerId={viewer.id} now={st.now} />
+      )}
     </View>
   );
+
+  const matching = <HowMatchingWorksCard onEditCapabilities={props.onEditCapabilities} />;
+
+  return { now, pills, profile, stats, cta, opportunities, mine, closed, closing, matching };
 }
 
-/* ─── Wide layout ─────────────────────────────────────
- * Reproduces docs/design/Trustlink Home Feed.dc.html's structure directly: left sidebar
- * (profile + stats), centre column (CTA, feed, your requirements, recently closed), right
- * sidebar (closing-soon rail, how-matching), floating messages widget. Capped at
- * layout.maxWidthDashboard (1760) — wider than RequirementDetail.tsx's two-column
- * layout.maxWidthWide, since a three-column dashboard needs the extra room, and wider
- * than the source design's own 1720px so the three columns use more of the window on
- * large screens.
- *
- * The top nav chrome (logo, search, primary nav, account block) lives in AppHeader,
- * mounted once above this screen by app/_layout.tsx — it is not part of this component.
- * The category filter row lives in page content (not the header), and on web sticks to
- * the top of this screen's own scroll area — which sits directly below AppHeader — once
- * the user scrolls past it. Its resting position is 0 (nothing else above it in this
- * scroll area); the sidebar, which docks beneath the filter row, derives its offset from
- * the filter row's measured height via onLayout instead of a hardcoded constant. */
+/* ─── Layouts ───────────────────────────────────────── */
 
 const stickyOnWeb: ViewStyle =
   Platform.OS === 'web' ? ({ position: 'sticky', top: 0 } as unknown as ViewStyle) : {};
 
-function WideHomeFeed(props: HomeFeedProps) {
-  const st = useHomeFeed(props);
-  const { viewer, myRequirements, recentlyClosed, requirementBuyers, messageThreads, messagesByThread } = props;
-  const [categoryHeight, setCategoryHeight] = useState(0);
-  const sidebarTop: ViewStyle = Platform.OS === 'web' ? { top: categoryHeight } : {};
+function Stack({ children }: { children: ReactNode }) {
+  return <View style={styles.page}>{children}</View>;
+}
 
+function WideColumns({ s }: { s: ReturnType<typeof useSections> }) {
+  const [pillsHeight, setPillsHeight] = useState(0);
+  const sidebarTop: ViewStyle = Platform.OS === 'web' ? { top: s.pills ? pillsHeight : 0 } : {};
   return (
-    <View style={styles.root}>
-    <ScrollView style={styles.root} contentContainerStyle={styles.scrollContentWide}>
-      <View
-        style={[styles.categorySticky, stickyOnWeb]}
-        onLayout={(e) => setCategoryHeight(e.nativeEvent.layout.height)}
-      >
-        <View style={styles.pageWide}>
-          <CategoryPills categories={st.categories} active={st.categoryFilter} onSelect={st.setCategoryFilter} />
+    <>
+      {s.pills && (
+        <View style={[styles.categorySticky, stickyOnWeb]} onLayout={(e) => setPillsHeight(e.nativeEvent.layout.height)}>
+          <View style={styles.pageWide}>{s.pills}</View>
         </View>
-      </View>
-
+      )}
       <View style={styles.pageWide}>
         <View style={styles.columnsWide}>
           <View style={[styles.sideColumn, stickyOnWeb, sidebarTop]}>
-            <ProfileCard viewer={viewer} />
-            <ActivityStatsCard viewer={viewer} />
+            {s.profile}
+            {s.stats}
           </View>
-
           <View style={styles.mainColumnWide}>
-            <CtaBanner onPostRequirement={props.onPostRequirement} />
-
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionHeading}>Business Opportunities</Text>
-              <Text style={styles.microLabel}>{st.resultLabel}</Text>
-            </View>
-            <View style={{ gap: space.md }}>
-              {st.filtered.map((r) => (
-                <RequirementCard
-                  key={r.id}
-                  requirement={r}
-                  buyer={requirementBuyers[r.buyerId]}
-                  now={st.now}
-                  saved={st.saved.has(r.id)}
-                  quoted={st.quoted.has(r.id)}
-                  onToggleSave={() => st.toggleSave(r.id)}
-                  onSubmitQuotation={() => props.onSubmitQuotation?.(r.id)}
-                  onSelect={() => props.onSelectRequirement?.(r.id)}
-                />
-              ))}
-            </View>
-
-            <View style={styles.sectionBlock}>
-              <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionHeading}>Your requests</Text>
-                <Pressable onPress={props.onManageRequirements}><Text style={styles.manageAllLink}>Manage all</Text></Pressable>
-              </View>
-              <View style={{ gap: space.md }}>
-                {myRequirements.length === 0 && (
-                  <Text style={styles.mutedSmall}>You haven&apos;t posted a request yet.</Text>
-                )}
-                {myRequirements.map((r) => (
-                  <MyRequirementRow key={r.id} requirement={r} now={st.now} onOpen={() => props.onSelectRequirement?.(r.id)} />
-                ))}
-              </View>
-            </View>
-
-            <View style={styles.sectionBlock}>
-              <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionHeading}>Recently closed on Trustlink</Text>
-                <Text style={styles.microLabel}>Last 7 days</Text>
-              </View>
-              <Text style={styles.mutedSmall}>
-                Outcomes are published once a buyer closes a request, so you can see what actually gets awarded
-                in your category.
-              </Text>
-              <View style={{ gap: space.md, marginTop: space.sm }}>
-                {recentlyClosed.length === 0 && (
-                  <Text style={styles.mutedSmall}>Nothing has closed in the last 7 days.</Text>
-                )}
-                {recentlyClosed.map((r) => (
-                  <ClosedRequirementRow key={r.id} requirement={r} buyerName={requirementBuyers[r.buyerId]?.displayName ?? requirementBuyers[r.buyerId]?.registeredName ?? ''} now={st.now} />
-                ))}
-              </View>
-            </View>
+            {s.cta}
+            {s.opportunities}
+            {s.mine}
+            {s.closed}
           </View>
-
           <View style={[styles.sideColumn, stickyOnWeb, sidebarTop]}>
-            <View style={styles.statsCard}>
-              <Text style={styles.microLabel}>Closing within 24 hours</Text>
-              <View>
-                {st.closingSoon.map(({ requirement }) => (
-                  <ClosingSoonItem
-                    key={requirement.id}
-                    requirement={requirement}
-                    buyerName={requirementBuyers[requirement.buyerId]?.displayName ?? requirementBuyers[requirement.buyerId]?.registeredName ?? ''}
-                    now={st.now}
-                    onSelect={() => props.onSelectRequirement?.(requirement.id)}
-                  />
-                ))}
-              </View>
-            </View>
-            <HowMatchingWorksCard />
+            {s.closing}
+            {s.matching}
           </View>
         </View>
       </View>
-    </ScrollView>
-    <ChatWidget threads={messageThreads} messagesByThread={messagesByThread} viewerId={viewer.id} now={st.now} />
-    </View>
+    </>
   );
 }
 
@@ -345,7 +280,35 @@ function WideHomeFeed(props: HomeFeedProps) {
 export default function HomeFeed(props: HomeFeedProps) {
   const { width } = useWindowDimensions();
   const isWide = width >= breakpoint.desktop;
-  return isWide ? <WideHomeFeed {...props} /> : <PhoneHomeFeed {...props} />;
+  const s = useSections(props);
+
+  return (
+    <View style={styles.root}>
+      <ScrollView style={styles.root} contentContainerStyle={styles.scrollContent}>
+        {isWide ? (
+          <WideColumns s={s} />
+        ) : (
+          <Stack>
+            {s.pills}
+            {s.profile}
+            {s.stats}
+            {s.cta}
+            {s.opportunities}
+            {s.mine}
+            {s.closed}
+            {s.closing}
+            {s.matching}
+          </Stack>
+        )}
+      </ScrollView>
+      <ChatWidget
+        threads={props.messageThreads}
+        messagesByThread={props.messagesByThread}
+        viewerId={props.viewer.id}
+        now={s.now}
+      />
+    </View>
+  );
 }
 
 /* ─── Styles ─────────────────────────────────────────── */
@@ -353,7 +316,6 @@ export default function HomeFeed(props: HomeFeedProps) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.canvas },
   scrollContent: { paddingBottom: space.section },
-  scrollContentWide: { paddingBottom: space.section },
   page: { width: '100%', paddingHorizontal: layout.screenPadding, gap: space.lg, paddingTop: space.lg },
   pageWide: { width: '100%', maxWidth: layout.maxWidthDashboard, marginHorizontal: 'auto', paddingHorizontal: layout.screenPadding },
   categorySticky: { backgroundColor: color.canvas, borderBottomWidth: 1, borderBottomColor: color.border, zIndex: 40 },
@@ -369,6 +331,5 @@ const styles = StyleSheet.create({
   microLabel: { fontFamily: font.mono, fontSize: fontSize.micro, letterSpacing: letterSpacing.label, textTransform: 'uppercase', color: color.inkFaint },
   mutedSmall: { fontFamily: font.body, fontSize: fontSize.sm, color: color.inkMuted },
 
-  /* closing-soon side panel wrapper (wide layout only — the phone layout uses sectionBlock) */
   statsCard: { borderWidth: 1, borderColor: color.border, borderRadius: radius.xl, padding: space.xl },
 });

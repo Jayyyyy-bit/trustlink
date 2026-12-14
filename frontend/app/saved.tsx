@@ -61,6 +61,7 @@ export default function SavedRoute() {
 
   return (
     <SavedRequests
+      quotesLocked={data.viewer.credibility.status !== 'VERIFIED'}
       requirements={data.requirements}
       buyers={data.buyers}
       onBrowse={() => router.push('/home')}

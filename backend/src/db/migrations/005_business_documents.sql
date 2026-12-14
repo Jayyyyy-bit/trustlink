@@ -1,5 +1,5 @@
 -- 005_business_documents.sql
--- Verification documents uploaded during onboarding (DTI or SEC certificate, BIR
+-- Verification documents uploaded during onboarding (DTI, SEC or CDA certificate, BIR
 -- certificate, optional Mayor's permit). Seen only by the verifying team: no route
 -- returns `content`, and nothing here joins into any business or requirement response.
 --

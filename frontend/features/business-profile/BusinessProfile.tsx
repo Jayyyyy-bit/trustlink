@@ -5,15 +5,19 @@
 // it has no backing field, so unlike every other section here it is never editable.
 
 import { useState } from 'react';
-import { View, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
-import { color, space, radius, layout, breakpoint } from '../../components/ui/tokens';
+import { View, Text, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
+import { color, font, fontSize, space, radius, layout, breakpoint } from '../../components/ui/tokens';
 import { AvatarChip, initials } from '../../components/ui/AvatarChip';
-import type { Business, BusinessProfileState } from '../../lib/types';
+import type { Business, BusinessProfileState, Requirement } from '../../lib/types';
 
 import { Divider } from './components/Divider';
 import { OwnerBar } from './components/OwnerBar';
 import { PreviewBar } from './components/PreviewBar';
 import { NameReadRow } from './components/NameReadRow';
+import { CAPABILITIES_BY_CATEGORY, CAPABILITY_MIN, CAPABILITY_MAX } from '../onboarding/format';
+import { NCR_CITIES } from '../onboarding/ncr';
+import { CoverBand } from './components/CoverBand';
+import { OpenRequirements } from './components/OpenRequirements';
 import { NameEditRow } from './components/NameEditRow';
 import { FactsRow } from './components/FactsRow';
 import { MessageColumn } from './components/MessageColumn';
@@ -38,10 +42,23 @@ interface VisitorProps {
   onMessage?: () => void;
 }
 
+/** Shared by every state: the requests this business has open, and how to open one. */
+interface OpenRequestProps {
+  openRequirements?: Requirement[];
+  onOpenRequirement?: (ref: string) => void;
+}
+
+export type EditableSection = 'name' | 'capsAreas' | 'place' | 'contact';
+const ALL_SECTIONS: readonly EditableSection[] = ['name', 'capsAreas', 'place', 'contact'];
+
 interface OwnerProps {
   state: Extract<BusinessProfileState, 'OWNER'>;
   business: Business;
-  onSave?: (next: Business) => void;
+  /** Which sections show an edit control. Defaults to all; pass fewer when the server can't
+   *  save the rest, so an edit never looks saved when it isn't. */
+  editable?: readonly EditableSection[];
+  /** Persist the change. If it rejects, the edit is rolled back and the message is shown. */
+  onSave?: (next: Business) => void | Promise<void>;
   onPreview?: () => void;
 }
 
@@ -51,7 +68,7 @@ interface PreviewProps {
   onExitPreview?: () => void;
 }
 
-export type BusinessProfileProps = VisitorProps | OwnerProps | PreviewProps;
+export type BusinessProfileProps = (VisitorProps | OwnerProps | PreviewProps) & OpenRequestProps;
 
 /* ─── Main component ─────────────────────────────────── */
 
@@ -67,26 +84,34 @@ export default function BusinessProfile(props: BusinessProfileProps) {
   const onPreview = props.state === 'OWNER' ? props.onPreview : undefined;
   const onExitPreview = props.state === 'PREVIEW' ? props.onExitPreview : undefined;
   const onSave = props.state === 'OWNER' ? props.onSave : undefined;
+  const editable = props.state === 'OWNER' ? (props.editable ?? ALL_SECTIONS) : ALL_SECTIONS;
+  const canEdit = (s: EditableSection) => isOwner && editable.includes(s);
 
   const [business, setBusiness] = useState<Business>(props.business);
   const [editing, setEditing] = useState<EditKey>(null);
   const [capsExpanded, setCapsExpanded] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const [nameDraft, setNameDraft] = useState('');
   const [capsDraft, setCapsDraft] = useState<string[]>([]);
   const [areasDraft, setAreasDraft] = useState<string[]>([]);
-  const [newCap, setNewCap] = useState('');
-  const [newArea, setNewArea] = useState('');
   const [cityDraft, setCityDraft] = useState('');
   const [provinceDraft, setProvinceDraft] = useState('');
   const [contactDraft, setContactDraft] = useState('');
   const [mobileDraft, setMobileDraft] = useState('');
 
-  function commit(patch: Partial<Business>) {
+  async function commit(patch: Partial<Business>) {
+    const before = business;
     const next = { ...business, ...patch };
+    setSaveError(null);
     setBusiness(next);
     setEditing(null);
-    onSave?.(next);
+    try {
+      await onSave?.(next);
+    } catch (err) {
+      setBusiness(before);
+      setSaveError(err instanceof Error && err.message ? err.message : 'Could not save your changes. Try again.');
+    }
   }
 
   const name = business.displayName ?? business.registeredName;
@@ -100,7 +125,7 @@ export default function BusinessProfile(props: BusinessProfileProps) {
 
         <View style={[styles.columns, isWide ? styles.columnsWide : null]}>
           <View style={[styles.mainCard, isWide ? styles.mainCardWide : null]}>
-            <View style={styles.coverBand} />
+            <CoverBand />
             <View style={styles.headerBody}>
               <AvatarChip label={initials(name)} size={92} />
 
@@ -117,7 +142,7 @@ export default function BusinessProfile(props: BusinessProfileProps) {
                   ) : (
                     <NameReadRow
                       business={business}
-                      isOwner={isOwner}
+                      isOwner={canEdit('name')}
                       onEdit={() => {
                         setNameDraft(name);
                         setEditing('name');
@@ -136,24 +161,13 @@ export default function BusinessProfile(props: BusinessProfileProps) {
                 <CapsAreasEdit
                   capsDraft={capsDraft}
                   areasDraft={areasDraft}
-                  newCap={newCap}
-                  newArea={newArea}
-                  onChangeNewCap={setNewCap}
-                  onChangeNewArea={setNewArea}
-                  onAddCap={() => {
-                    const v = newCap.trim();
-                    if (!v) return;
-                    setCapsDraft((prev) => [...prev, v]);
-                    setNewCap('');
-                  }}
-                  onAddArea={() => {
-                    const v = newArea.trim();
-                    if (!v) return;
-                    setAreasDraft((prev) => [...prev, v]);
-                    setNewArea('');
-                  }}
-                  onRemoveCap={(i) => setCapsDraft((prev) => prev.filter((_, j) => j !== i))}
-                  onRemoveArea={(i) => setAreasDraft((prev) => prev.filter((_, j) => j !== i))}
+                  capabilityPool={CAPABILITIES_BY_CATEGORY[business.category] ?? []}
+                  cityPool={NCR_CITIES}
+                  baseCity={business.city}
+                  capMin={CAPABILITY_MIN}
+                  capMax={CAPABILITY_MAX}
+                  onToggleCap={(c) => setCapsDraft((prev) => (prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]))}
+                  onToggleArea={(a) => setAreasDraft((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]))}
                   onSave={() => commit({ capabilities: capsDraft, serviceAreas: areasDraft })}
                   onCancel={() => setEditing(null)}
                 />
@@ -163,20 +177,27 @@ export default function BusinessProfile(props: BusinessProfileProps) {
                   capabilities={business.capabilities}
                   expanded={capsExpanded}
                   onToggleExpand={() => setCapsExpanded((v) => !v)}
-                  isOwner={isOwner}
+                  isOwner={canEdit('capsAreas')}
                   onEdit={() => {
                     setCapsDraft([...business.capabilities]);
                     setAreasDraft([...business.serviceAreas]);
-                    setNewCap('');
-                    setNewArea('');
                     setEditing('capsAreas');
                   }}
                 />
               )}
 
+              {saveError && <Text style={styles.saveError} accessibilityRole="alert">{saveError}</Text>}
+
               <Divider />
 
               <ActivityStats credibility={business.credibility} isOwner={isOwner} />
+
+              {props.openRequirements && (
+                <>
+                  <Divider />
+                  <OpenRequirements requirements={props.openRequirements} isOwner={isOwner} onOpen={props.onOpenRequirement} />
+                </>
+              )}
             </View>
           </View>
 
@@ -185,7 +206,7 @@ export default function BusinessProfile(props: BusinessProfileProps) {
             <Divider />
             <BusinessDetailsBlock
               business={business}
-              isOwner={isOwner}
+              isOwner={canEdit('place')}
               editing={editing === 'place'}
               cityDraft={cityDraft}
               provinceDraft={provinceDraft}
@@ -210,6 +231,7 @@ export default function BusinessProfile(props: BusinessProfileProps) {
                 <Divider />
                 <ContactBlock
                   business={business}
+                  canEdit={canEdit('contact')}
                   editing={editing === 'contact'}
                   contactDraft={contactDraft}
                   mobileDraft={mobileDraft}
@@ -246,6 +268,7 @@ export default function BusinessProfile(props: BusinessProfileProps) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.canvas },
+  saveError: { fontFamily: font.body, fontSize: fontSize.sm, color: color.danger },
   scrollContent: { flexGrow: 1, paddingBottom: space.section },
   page: { width: '100%', alignSelf: 'center', paddingHorizontal: layout.screenPadding, gap: space.lg },
   pageWide: { maxWidth: layout.maxWidthWide, paddingTop: space.xl },
@@ -263,7 +286,6 @@ const styles = StyleSheet.create({
   },
   mainCardWide: { flex: 2.4, minWidth: 0 },
 
-  coverBand: { height: 96, backgroundColor: color.primary },
   headerBody: { padding: space.xl, gap: space.lg, marginTop: -46 },
 
   headerRow: { flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap', gap: space.md },

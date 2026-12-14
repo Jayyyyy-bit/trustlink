@@ -30,3 +30,9 @@ export async function getBusinesses(ids: BusinessId[]): Promise<Record<BusinessI
 export function getBusiness(id: BusinessId): Promise<Business> {
   return apiFetch<Business>(`/businesses/${encodeURIComponent(id)}`);
 }
+
+/** PATCH /businesses/me. The server only accepts capabilities and service areas here; name,
+ *  city and contact are not editable yet. */
+export function updateMyBusiness(input: { capabilities?: string[]; serviceAreas?: string[] }): Promise<Business> {
+  return apiFetch<Business>('/businesses/me', { method: 'PATCH', body: input });
+}

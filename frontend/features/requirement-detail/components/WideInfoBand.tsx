@@ -2,6 +2,7 @@
 // The info band: quick facts + buyer identity (respondent only), countdown, count,
 // actions (respondent only), and the seal-line footer. Present in all three states.
 
+import { plural } from '../../../lib/plural';
 import { View, Text, StyleSheet } from 'react-native';
 import { color, font, fontSize, letterSpacing, space, radius, layout } from '../../../components/ui/tokens';
 import type { Requirement, Business } from '../../../lib/types';
@@ -93,7 +94,7 @@ export function WideInfoBand({
                 </View>
               </View>
               <Text style={sharedStyles.mutedSmall}>
-                {buyer.credibility.requirementsPosted} requests posted · {buyer.credibility.requirementsAwarded} awarded on Trustlink
+                {plural(buyer.credibility.requirementsPosted, 'request')} posted · {buyer.credibility.requirementsAwarded} awarded on Trustlink
               </Text>
             </View>
             <ActionButton label="View buyer profile" variant="outline" onPress={() => {}} />

@@ -8,8 +8,10 @@ import { BusinessProfileSkeleton } from '../features/business-profile/BusinessPr
 import { mockBusiness } from '../features/business-profile/mock';
 import { USE_MOCK_DATA } from '../lib/api/flags';
 import { ApiError } from '../lib/api/client';
-import { getBusiness } from '../lib/api/businesses';
-import type { Business } from '../lib/types';
+import { getBusiness, updateMyBusiness } from '../lib/api/businesses';
+import { getMe } from '../lib/api/me';
+import { listBusinessRequirements } from '../lib/api/requirements';
+import type { Business, Requirement } from '../lib/types';
 
 export default function BusinessRoute() {
   const { dev, id } = useLocalSearchParams<{ dev?: string; id?: string }>();
@@ -17,6 +19,11 @@ export default function BusinessRoute() {
 
   const [business, setBusiness] = useState<Business | null>(USE_MOCK_DATA ? mockBusiness : null);
   const [error, setError] = useState<string | null>(null);
+  // Whether the profile being shown is the signed-in business's own. Decided by the server's
+  // answer to "who am I", never by the URL.
+  const [openRequirements, setOpenRequirements] = useState<Requirement[] | undefined>(undefined);
+  const [own, setOwn] = useState<Business | null>(null);
+  const [previewing, setPreviewing] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
 
   const load = useCallback(async () => {
@@ -24,7 +31,12 @@ export default function BusinessRoute() {
     setError(null);
     setBusiness(null);
     try {
-      setBusiness(await getBusiness(id));
+      const [shown, me, open] = await Promise.all([getBusiness(id), getMe(), listBusinessRequirements(id)]);
+      setOpenRequirements(open);
+      // `shown` is the public view (what the preview must show); `own` also carries your
+      // private activity counts, for the owner view.
+      setOwn(me.business?.id === shown.id ? me.business : null);
+      setBusiness(shown);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load this business profile.');
     }
@@ -59,6 +71,36 @@ export default function BusinessRoute() {
   }
 
   const resolved = business ?? mockBusiness;
+  // Open requests come from the server only; the mock previews have none.
+  const openProps = USE_MOCK_DATA
+    ? {}
+    : {
+        openRequirements,
+        onOpenRequirement: (requirementRef: string) => router.push({ pathname: '/requirement', params: { ref: requirementRef } }),
+      };
+
+  if (!USE_MOCK_DATA && !dev && own) {
+    if (previewing) {
+      return <BusinessProfile state="PREVIEW" business={resolved} onExitPreview={() => setPreviewing(false)} {...openProps} />;
+    }
+    return (
+      <BusinessProfile
+        state="OWNER"
+        business={own}
+        {...openProps}
+        // The server saves only these two. The rest stays read-only until it can persist them.
+        editable={['capsAreas']}
+        onSave={async (next) => {
+          try {
+            await updateMyBusiness({ capabilities: next.capabilities, serviceAreas: next.serviceAreas });
+          } catch (err) {
+            throw new Error(err instanceof ApiError ? err.message : 'Could not save your changes. Try again.');
+          }
+        }}
+        onPreview={() => setPreviewing(true)}
+      />
+    );
+  }
 
   if (dev === 'owner') {
     return (
@@ -84,5 +126,5 @@ export default function BusinessRoute() {
     return <BusinessProfile state="VISITOR" business={resolved} canMessage />;
   }
 
-  return <BusinessProfile state="VISITOR" business={resolved} canMessage={false} />;
+  return <BusinessProfile state="VISITOR" business={resolved} canMessage={false} {...openProps} />;
 }

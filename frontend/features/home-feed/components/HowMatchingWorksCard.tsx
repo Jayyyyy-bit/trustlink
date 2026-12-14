@@ -2,7 +2,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { color, font, fontSize, letterSpacing, lineHeight, radius, space } from '../../../components/ui/tokens';
 
-export function HowMatchingWorksCard() {
+export function HowMatchingWorksCard({ onEditCapabilities }: { onEditCapabilities?: () => void }) {
   return (
     <View style={styles.statsCard}>
       <Text style={styles.microLabel}>How matching works</Text>
@@ -10,7 +10,7 @@ export function HowMatchingWorksCard() {
         Trustlink compares each new request against your category, service area, and the capabilities listed on
         your profile. Matched opportunities carry a blue edge and a written reason.
       </Text>
-      <Pressable onPress={() => {}} style={{ marginTop: space.md }}>
+      <Pressable onPress={onEditCapabilities} accessibilityRole="link" style={{ marginTop: space.md }}>
         <Text style={styles.profileNextStepLabel}>Update your capabilities</Text>
       </Pressable>
     </View>

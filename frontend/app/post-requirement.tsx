@@ -72,6 +72,7 @@ export default function PostRequirementRoute() {
     return (
       <VerificationGate
         status={poster.credibility.status}
+        action="post"
         onViewStatus={() => router.push({ pathname: '/business', params: { id: poster.id } })}
         onBack={() => router.replace('/home')}
       />

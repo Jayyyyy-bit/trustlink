@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth';
 import { pool } from '../db/pool';
+import { validateCapabilitiesAndAreas } from '../lib/catalog';
 import { requiredDocumentTypes } from '../lib/documents';
 import { refreshBusinessEmbeddings } from '../lib/embeddings';
 import type { Business, BusinessType } from '../types';
@@ -169,9 +170,15 @@ businessesRouter.post('/', authenticate, async (req, res) => {
     res.status(400).json({ error: 'serviceAreas must be an array of strings' });
     return;
   }
+  // The same rules the onboarding screens apply, enforced here so a client can't skip them.
+  const catalogError = validateCapabilitiesAndAreas({ category, city, capabilities, serviceAreas });
+  if (catalogError) {
+    res.status(400).json({ error: catalogError });
+    return;
+  }
 
   // Onboarding uploads the verification documents first (src/routes/documents.ts), so they
-  // must already be there: DTI (sole proprietorship) or SEC, and BIR.
+  // must already be there: the registration certificate for the business type (DTI, SEC or CDA), and BIR.
   const required = requiredDocumentTypes(businessType as BusinessType);
   const { rows: uploaded } = await pool.query<{ document_type: string }>(
     'SELECT document_type FROM business_documents WHERE account_id = $1 AND business_id IS NULL',
@@ -221,7 +228,7 @@ businessesRouter.post('/', authenticate, async (req, res) => {
     await client.query('UPDATE accounts SET business_id = $1 WHERE id = $2', [id, req.accountId]);
 
     // Keep the required documents and the optional Mayor's permit; drop anything else
-    // uploaded along the way (e.g. a DTI certificate, if the business type changed to SEC).
+    // uploaded along the way (e.g. a DTI certificate, if the business type changed to one registered with the SEC or CDA).
     await client.query(
       "UPDATE business_documents SET business_id = $1 WHERE account_id = $2 AND business_id IS NULL AND document_type = ANY($3)",
       [id, req.accountId, [...required, 'MAYORS_PERMIT']],
@@ -265,6 +272,28 @@ businessesRouter.patch('/me', authenticate, async (req, res) => {
   }
   if (capabilities === undefined && serviceAreas === undefined) {
     res.status(400).json({ error: 'Provide capabilities and/or serviceAreas' });
+    return;
+  }
+
+  // Check the result as it would be after this change, against the business's own industry and
+  // base city. An update that would leave it breaking the onboarding rules is refused.
+  const { rows: currentRows } = await pool.query<{ category: string; city: string; capabilities: string[]; service_areas: string[] }>(
+    'SELECT category, city, capabilities, service_areas FROM businesses WHERE id = $1',
+    [req.businessId],
+  );
+  const current = currentRows[0];
+  if (!current) {
+    res.status(404).json({ error: 'Account has no business' });
+    return;
+  }
+  const catalogError = validateCapabilitiesAndAreas({
+    category: current.category,
+    city: current.city,
+    capabilities: capabilities ?? current.capabilities,
+    serviceAreas: serviceAreas ?? current.service_areas,
+  });
+  if (catalogError) {
+    res.status(400).json({ error: catalogError });
     return;
   }
 
