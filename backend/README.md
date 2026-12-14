@@ -178,6 +178,39 @@ has no object storage. That is fine at this scale (10 MB cap, at most four per b
 if volume grows, move `content` to S3-compatible storage and keep this table's metadata.
 Uploads by accounts that never finish onboarding are not cleaned up yet.
 
+### Resubmission, audit log, ledger verification (migration 012)
+
+**Resubmission.** A rejected business can replace its documents (`POST /businesses/documents`, allowed
+only while it is `REJECTED`, only for types it needs) and then `POST /businesses/resubmit`. That moves
+it back to `PENDING` with a new `submitted_at`. It refuses unless the business is rejected, every
+required document is present, and at least one document was replaced since the rejection (a rule of
+ours; drop the check in `routes/businesses.ts` if not wanted). `GET /businesses/me/verification` gives the
+owner their rejection reason. A replaced file overwrites the earlier one; the earlier *reason* is kept,
+the earlier *file* is not.
+
+**Audit log.** `admin_audit_log` gets one row per approval or rejection, written in the same
+transaction as the decision, with the admin's id and email, the business, the outcome and, for a
+rejection, the reason. Triggers refuse UPDATE, DELETE and TRUNCATE on it, and on `business_submissions`
+(one row per submission: `INITIAL` or `RESUBMISSION`). Rows with `backfilled = true` were rebuilt from the
+business's decision columns when the table was introduced. A database owner can still drop a trigger;
+this stops the application and accidents, not a determined DBA. `GET /admin/audit` lists them newest
+first, filterable by `admin` and `outcome`. A rejected business's earlier reasons appear on the admin
+review screen (`rejections`).
+
+**Ledger verification.** `ledger_entries.payload` now stores the canonical text each hash was computed
+from. `GET /admin/ledger/verify` (`lib/ledger-verify.ts`) walks the chain and, for every entry, checks
+the link to the previous entry and recomputes the hash from the stored payload instead of trusting the
+stored hash. Entries written before the migration have no payload: only their link is checked, except
+quotation submitted/withdrawn entries, which are rebuilt from the quotation rows. It reports total,
+sequence range, and each break with the entries it puts in doubt. It cannot detect removal of the newest
+entries or a rewrite of an entry and everything after it. Skipped sequence numbers are normal (rolled-back
+inserts). There is no repair route.
+
+**Dashboard metrics.** `GET /admin/dashboard/metrics?days=` computes the dashboard's charts and figures
+from rows (UTC days, no estimates). **System status.** `GET /admin/system/health` also reports pending
+migrations (files on disk not in `schema_migrations`), whether the release job has stalled (no run in 90 s),
+and the embeddings state (OFF / WORKING / FAILING / UNTESTED).
+
 ## Core routes
 
 All of the below sit behind `authenticate`; routes marked (verified) also require

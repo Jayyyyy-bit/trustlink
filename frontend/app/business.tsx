@@ -10,6 +10,7 @@ import { USE_MOCK_DATA } from '../lib/api/flags';
 import { ApiError } from '../lib/api/client';
 import { getBusiness, updateMyBusiness } from '../lib/api/businesses';
 import { getMe } from '../lib/api/me';
+import { ResubmitPanel } from '../features/business-profile/components/ResubmitPanel';
 import { listBusinessRequirements } from '../lib/api/requirements';
 import type { Business, Requirement } from '../lib/types';
 
@@ -88,6 +89,7 @@ export default function BusinessRoute() {
         state="OWNER"
         business={own}
         {...openProps}
+        notice={<ResubmitPanel businessType={own.businessType} onResubmitted={() => setReloadToken((n) => n + 1)} />}
         // The server saves only these two. The rest stays read-only until it can persist them.
         editable={['capsAreas']}
         onSave={async (next) => {

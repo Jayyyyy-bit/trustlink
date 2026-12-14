@@ -7,9 +7,14 @@
 // API. Nothing here is cached (`no-store`) and a file is never rendered as anything but what it
 // is (`nosniff`, plus a CSP that disables scripts and embedding).
 
+import { randomUUID } from 'node:crypto';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { Router } from 'express';
+import type { PoolClient } from 'pg';
 import { authenticateAccount, requireAdmin } from '../middleware/auth';
 import { pool } from '../db/pool';
+import { verifyLedger } from '../lib/ledger-verify';
 import { DOCUMENT_TYPES, requiredDocumentTypes, type DocumentType } from '../lib/documents';
 import { EMBEDDING_MODEL, embedTexts, embeddingsConfigured } from '../lib/embeddings';
 import { aiCallStatus, processStartedAt, releaseJobStatus, safeErrorMessage } from '../lib/system-status';
@@ -34,6 +39,7 @@ interface QueueRow {
   submitted_at: Date;
   reviewed_at: Date | null;
   document_count: string;
+  previously_rejected: boolean;
 }
 
 // GET /admin/businesses?status=PENDING&q=name — newest submission first. Status defaults to
@@ -48,7 +54,8 @@ adminRouter.get('/businesses', async (req, res) => {
   const { rows } = await pool.query<QueueRow>(
     `SELECT b.id, b.registered_name, b.display_name, b.business_type, b.category, b.city, b.province,
             b.credibility_status, b.submitted_at, b.reviewed_at,
-            (SELECT count(*) FROM business_documents d WHERE d.business_id = b.id) AS document_count
+            (SELECT count(*) FROM business_documents d WHERE d.business_id = b.id) AS document_count,
+            EXISTS (SELECT 1 FROM admin_audit_log l WHERE l.business_id = b.id AND l.outcome = 'REJECTED') AS previously_rejected
      FROM businesses b
      WHERE ($1 = 'ALL' OR b.credibility_status = $1)
        AND ($2 = '' OR b.registered_name ILIKE '%' || $2 || '%' OR b.display_name ILIKE '%' || $2 || '%')
@@ -69,6 +76,7 @@ adminRouter.get('/businesses', async (req, res) => {
       submittedAt: r.submitted_at.toISOString(),
       reviewedAt: r.reviewed_at ? r.reviewed_at.toISOString() : null,
       documentCount: Number(r.document_count),
+      previouslyRejected: r.previously_rejected,
     })),
   );
 });
@@ -128,6 +136,18 @@ adminRouter.get('/businesses/:id', async (req, res) => {
      FROM business_documents WHERE business_id = $1 ORDER BY uploaded_at`,
     [b.id],
   );
+  // History, from the append-only tables: every earlier rejection (newest first) and each time the
+  // business was submitted. A business that was rejected and came back shows both.
+  const [rejections, submissions] = await Promise.all([
+    pool.query<{ created_at: Date; reason: string; admin_email: string }>(
+      "SELECT created_at, reason, admin_email FROM admin_audit_log WHERE business_id = $1 AND outcome = 'REJECTED' ORDER BY sequence DESC",
+      [b.id],
+    ),
+    pool.query<{ kind: string; submitted_at: Date }>(
+      'SELECT kind, submitted_at FROM business_submissions WHERE business_id = $1 ORDER BY submitted_at DESC',
+      [b.id],
+    ),
+  ]);
   const present = new Set(docs.rows.map((d) => d.document_type));
   const required = requiredDocumentTypes(b.business_type);
 
@@ -152,6 +172,8 @@ adminRouter.get('/businesses/:id', async (req, res) => {
     reviewedAt: iso(b.reviewed_at),
     requiredDocuments: required,
     missingDocuments: required.filter((t) => !present.has(t)),
+    rejections: rejections.rows.map((r) => ({ at: r.created_at.toISOString(), reason: r.reason, adminEmail: r.admin_email })),
+    submissions: submissions.rows.map((s) => ({ kind: s.kind, at: s.submitted_at.toISOString() })),
     // Files can be opened only while the business is still waiting for review.
     documentsViewable: b.credibility_status === 'PENDING',
     documents: docs.rows.map((d) => ({
@@ -241,30 +263,43 @@ adminRouter.post('/businesses/:id/approve', async (req, res) => {
     return;
   }
 
-  // The WHERE re-checks the status so two admins acting at once can't both decide.
-  const updated = await pool.query<{ credibility_verified_at: Date; credibility_recheck_due_at: Date }>(
-    `UPDATE businesses
-     SET credibility_status = 'VERIFIED',
-         credibility_verified_at = now(),
-         credibility_recheck_due_at = now() + interval '12 months',
-         credibility_rejection_reason = NULL,
-         reviewed_at = now(),
-         reviewed_by = $2
-     WHERE id = $1 AND credibility_status = 'PENDING'
-     RETURNING credibility_verified_at, credibility_recheck_due_at`,
-    [req.params.id, adminId],
-  );
-  const r = updated.rows[0];
-  if (!r) {
-    res.status(409).json({ error: 'This business was already reviewed.' });
-    return;
+  // The WHERE re-checks the status so two admins acting at once can't both decide. The audit row
+  // is written in the same transaction: a decision without its record cannot happen.
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const updated = await client.query<{ credibility_verified_at: Date; credibility_recheck_due_at: Date; registered_name: string }>(
+      `UPDATE businesses
+       SET credibility_status = 'VERIFIED',
+           credibility_verified_at = now(),
+           credibility_recheck_due_at = now() + interval '12 months',
+           credibility_rejection_reason = NULL,
+           reviewed_at = now(),
+           reviewed_by = $2
+       WHERE id = $1 AND credibility_status = 'PENDING'
+       RETURNING credibility_verified_at, credibility_recheck_due_at, registered_name`,
+      [req.params.id, adminId],
+    );
+    const r = updated.rows[0];
+    if (!r) {
+      await client.query('ROLLBACK');
+      res.status(409).json({ error: 'This business was already reviewed.' });
+      return;
+    }
+    await recordDecision(client, adminId, req.params.id, r.registered_name, 'APPROVED', null);
+    await client.query('COMMIT');
+    res.json({
+      id: req.params.id,
+      status: 'VERIFIED',
+      verifiedAt: r.credibility_verified_at.toISOString(),
+      recheckDueAt: r.credibility_recheck_due_at.toISOString(),
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
   }
-  res.json({
-    id: req.params.id,
-    status: 'VERIFIED',
-    verifiedAt: r.credibility_verified_at.toISOString(),
-    recheckDueAt: r.credibility_recheck_due_at.toISOString(),
-  });
 });
 
 // POST /admin/businesses/:id/reject  { reason } — REJECTED, with the reason kept.
@@ -284,23 +319,53 @@ adminRouter.post('/businesses/:id/reject', async (req, res) => {
     res.status(gate.status).json({ error: gate.error });
     return;
   }
-  const updated = await pool.query(
-    `UPDATE businesses
-     SET credibility_status = 'REJECTED',
-         credibility_verified_at = NULL,
-         credibility_recheck_due_at = NULL,
-         credibility_rejection_reason = $3,
-         reviewed_at = now(),
-         reviewed_by = $2
-     WHERE id = $1 AND credibility_status = 'PENDING'`,
-    [req.params.id, adminId, reason],
-  );
-  if (updated.rowCount === 0) {
-    res.status(409).json({ error: 'This business was already reviewed.' });
-    return;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const updated = await client.query<{ registered_name: string }>(
+      `UPDATE businesses
+       SET credibility_status = 'REJECTED',
+           credibility_verified_at = NULL,
+           credibility_recheck_due_at = NULL,
+           credibility_rejection_reason = $3,
+           reviewed_at = now(),
+           reviewed_by = $2
+       WHERE id = $1 AND credibility_status = 'PENDING'
+       RETURNING registered_name`,
+      [req.params.id, adminId, reason],
+    );
+    const r = updated.rows[0];
+    if (!r) {
+      await client.query('ROLLBACK');
+      res.status(409).json({ error: 'This business was already reviewed.' });
+      return;
+    }
+    await recordDecision(client, adminId, req.params.id, r.registered_name, 'REJECTED', reason);
+    await client.query('COMMIT');
+    res.json({ id: req.params.id, status: 'REJECTED', reason });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
   }
-  res.json({ id: req.params.id, status: 'REJECTED', reason });
 });
+
+/** One row in admin_audit_log, in the caller's transaction. The admin's email is copied in. */
+async function recordDecision(
+  client: PoolClient,
+  adminId: string,
+  businessId: string,
+  businessName: string,
+  outcome: 'APPROVED' | 'REJECTED',
+  reason: string | null,
+): Promise<void> {
+  await client.query(
+    `INSERT INTO admin_audit_log (id, admin_id, admin_email, business_id, business_name, outcome, reason)
+     SELECT $1, a.id, a.email, $3, $4, $5, $6 FROM accounts a WHERE a.id = $2`,
+    [randomUUID(), adminId, businessId, businessName, outcome, reason],
+  );
+}
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────────────────
 
@@ -355,6 +420,42 @@ adminRouter.get('/dashboard', async (_req, res) => {
 
 // ─── System ───────────────────────────────────────────────────────────────────────────────
 
+/** The release job runs every 30 seconds. Three missed runs means it has stopped, and while it is
+ *  stopped no sealed quotation is ever opened, so this is the figure that must not be missed. */
+const RELEASE_JOB_STALL_MS = 90_000;
+
+/** Migration files that are on disk but not recorded as applied; null if the files can't be read here. */
+async function pendingMigrations(): Promise<string[] | null> {
+  let files: string[];
+  try {
+    files = readdirSync(join(__dirname, '..', 'db', 'migrations')).filter((f) => f.endsWith('.sql')).sort();
+  } catch {
+    return null;
+  }
+  const { rows } = await pool.query<{ name: string }>('SELECT name FROM schema_migrations');
+  const applied = new Set(rows.map((r) => r.name));
+  return files.filter((f) => !applied.has(f));
+}
+
+/** OFF: no key (the feed matches on category and area). WORKING / FAILING: from the last call this
+ *  process made. UNTESTED: a key is set but nothing has called the provider yet. */
+function embeddingsState(): { state: 'OFF' | 'WORKING' | 'FAILING' | 'UNTESTED'; lastSuccessAt: string | null; lastFailureAt: string | null; lastFailure: string | null } {
+  const { lastSuccessAt, lastFailureAt, lastFailure } = aiCallStatus;
+  const state = !embeddingsConfigured()
+    ? 'OFF'
+    : lastFailureAt && (!lastSuccessAt || lastFailureAt > lastSuccessAt)
+      ? 'FAILING'
+      : lastSuccessAt
+        ? 'WORKING'
+        : 'UNTESTED';
+  return {
+    state,
+    lastSuccessAt: lastSuccessAt ? lastSuccessAt.toISOString() : null,
+    lastFailureAt: lastFailureAt ? lastFailureAt.toISOString() : null,
+    lastFailure,
+  };
+}
+
 // GET /admin/system/health — is the API up, can it reach the database, is the background job
 // running. A failing database check is reported in the body (200), not as an error, so the page
 // can show which part is down.
@@ -376,6 +477,7 @@ adminRouter.get('/system/health', async (_req, res) => {
       migrationsApplied: migrations.rows[0]?.n ?? 0,
       latestMigration: migrations.rows[0]?.latest ?? null,
       pgvector: vector.rows[0]?.extversion ?? null,
+      pendingMigrations: await pendingMigrations(),
       pool: { total: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount },
     };
   } catch (err) {
@@ -398,7 +500,14 @@ adminRouter.get('/system/health', async (_req, res) => {
       lastRunAt: releaseJobStatus.lastRunAt ? releaseJobStatus.lastRunAt.toISOString() : null,
       lastDurationMs: releaseJobStatus.lastDurationMs,
       lastError: releaseJobStatus.lastError,
+      // Started, but not seen to run within three intervals (or never, in a process older than that).
+      stalled:
+        releaseJobStatus.started &&
+        (releaseJobStatus.lastRunAt
+          ? Date.now() - releaseJobStatus.lastRunAt.getTime() > RELEASE_JOB_STALL_MS
+          : Date.now() - processStartedAt.getTime() > RELEASE_JOB_STALL_MS),
     },
+    embeddings: embeddingsState(),
   });
 });
 
@@ -456,4 +565,154 @@ adminRouter.post('/system/ai/test', async (_req, res) => {
   } catch (err) {
     res.json({ ok: false, latencyMs: Date.now() - began, error: safeErrorMessage(err) });
   }
+});
+
+// ─── Audit log ────────────────────────────────────────────────────────────────────────────
+
+const AUDIT_PAGE = 100;
+
+// GET /admin/audit?admin=<accountId>&outcome=APPROVED|REJECTED&before=<sequence> — every admin
+// decision, newest first. Read-only: the table refuses UPDATE, DELETE and TRUNCATE (migration 012).
+// `admins` lists everyone who has decided something, for the filter.
+adminRouter.get('/audit', async (req, res) => {
+  const admin = typeof req.query.admin === 'string' && req.query.admin !== '' ? req.query.admin.slice(0, 64) : null;
+  const outcome = typeof req.query.outcome === 'string' && req.query.outcome !== '' ? req.query.outcome : null;
+  if (outcome !== null && outcome !== 'APPROVED' && outcome !== 'REJECTED') {
+    res.status(400).json({ error: 'outcome must be APPROVED or REJECTED' });
+    return;
+  }
+  const beforeRaw = req.query.before === undefined ? null : Number(req.query.before);
+  if (beforeRaw !== null && !Number.isInteger(beforeRaw)) {
+    res.status(400).json({ error: 'before must be a sequence number' });
+    return;
+  }
+
+  const [page, total, admins] = await Promise.all([
+    pool.query<{
+      id: string; sequence: number; admin_id: string; admin_email: string; business_id: string;
+      business_name: string; outcome: string; reason: string | null; backfilled: boolean; created_at: Date;
+    }>(
+      `SELECT id, sequence, admin_id, admin_email, business_id, business_name, outcome, reason, backfilled, created_at
+       FROM admin_audit_log
+       WHERE ($1::text IS NULL OR admin_id = $1) AND ($2::text IS NULL OR outcome = $2) AND ($3::int IS NULL OR sequence < $3)
+       ORDER BY sequence DESC LIMIT ${AUDIT_PAGE + 1}`,
+      [admin, outcome, beforeRaw],
+    ),
+    pool.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM admin_audit_log WHERE ($1::text IS NULL OR admin_id = $1) AND ($2::text IS NULL OR outcome = $2)',
+      [admin, outcome],
+    ),
+    pool.query<{ id: string; email: string; n: number }>(
+      'SELECT admin_id AS id, max(admin_email) AS email, count(*)::int AS n FROM admin_audit_log GROUP BY admin_id ORDER BY max(admin_email)',
+    ),
+  ]);
+  const rows = page.rows.slice(0, AUDIT_PAGE);
+  res.json({
+    entries: rows.map((r) => ({
+      id: r.id,
+      sequence: r.sequence,
+      at: r.created_at.toISOString(),
+      adminId: r.admin_id,
+      adminEmail: r.admin_email,
+      businessId: r.business_id,
+      businessName: r.business_name,
+      outcome: r.outcome,
+      reason: r.reason,
+      backfilled: r.backfilled,
+    })),
+    hasMore: page.rows.length > AUDIT_PAGE,
+    total: total.rows[0]?.n ?? 0,
+    admins: admins.rows.map((a) => ({ id: a.id, email: a.email, decisions: a.n })),
+  });
+});
+
+// ─── Ledger integrity ─────────────────────────────────────────────────────────────────────
+
+// GET /admin/ledger/verify — walks the whole hash chain and reports whether it holds. Read-only,
+// and there is no repair route. See lib/ledger-verify.ts for exactly what is checked.
+adminRouter.get('/ledger/verify', async (_req, res) => {
+  res.json(await verifyLedger());
+});
+
+// ─── Dashboard metrics ────────────────────────────────────────────────────────────────────
+
+// GET /admin/dashboard/metrics?days=30 — everything the dashboard charts, computed from rows. Days
+// are UTC. Quotation counts are counts only (never a price), and only for requirements that have
+// closed, so nothing sealed is read.
+const CLOSED = "('CLOSED', 'AWARDED', 'CLOSED_NO_AWARD')";
+
+adminRouter.get('/dashboard/metrics', async (req, res) => {
+  const days = req.query.days === undefined ? 30 : Number(req.query.days);
+  if (!Number.isInteger(days) || days < 1 || days > 365) {
+    res.status(400).json({ error: 'days must be a whole number from 1 to 365' });
+    return;
+  }
+  const DAYS = "SELECT d::date AS day FROM generate_series((now() AT TIME ZONE 'UTC')::date - ($1::int - 1), (now() AT TIME ZONE 'UTC')::date, interval '1 day') AS d";
+  const utcDay = (col: string) => `(${col} AT TIME ZONE 'UTC')::date`;
+
+  const [queue, requirements, histogram, integrity, businesses, open, noAward] = await Promise.all([
+    pool.query<{ day: string; submitted: number; approved: number; rejected: number }>(
+      `WITH days AS (${DAYS})
+       SELECT to_char(days.day, 'YYYY-MM-DD') AS day,
+         (SELECT count(*)::int FROM business_submissions s WHERE ${utcDay('s.submitted_at')} = days.day) AS submitted,
+         (SELECT count(*)::int FROM admin_audit_log l WHERE l.outcome = 'APPROVED' AND ${utcDay('l.created_at')} = days.day) AS approved,
+         (SELECT count(*)::int FROM admin_audit_log l WHERE l.outcome = 'REJECTED' AND ${utcDay('l.created_at')} = days.day) AS rejected
+       FROM days ORDER BY days.day`,
+      [days],
+    ),
+    pool.query<{ day: string; posted: number; closed: number }>(
+      `WITH days AS (${DAYS})
+       SELECT to_char(days.day, 'YYYY-MM-DD') AS day,
+         (SELECT count(*)::int FROM requirements r WHERE r.status <> 'DRAFT' AND r.published_at IS NOT NULL AND ${utcDay('r.published_at')} = days.day) AS posted,
+         (SELECT count(*)::int FROM requirements r WHERE r.status IN ${CLOSED} AND ${utcDay('r.closing_at')} = days.day) AS closed
+       FROM days ORDER BY days.day`,
+      [days],
+    ),
+    pool.query<{ total: number; b0: number; b1: number; b2: number; b3: number; median: number | null }>(
+      `WITH c AS (
+         SELECT (SELECT count(*) FROM quotations q WHERE q.requirement_id = r.id AND q.status <> 'WITHDRAWN')::int AS n
+         FROM requirements r WHERE r.status IN ${CLOSED}
+       )
+       SELECT count(*)::int AS total,
+              count(*) FILTER (WHERE n = 0)::int AS b0,
+              count(*) FILTER (WHERE n BETWEEN 1 AND 2)::int AS b1,
+              count(*) FILTER (WHERE n BETWEEN 3 AND 5)::int AS b2,
+              count(*) FILTER (WHERE n >= 6)::int AS b3,
+              percentile_cont(0.5) WITHIN GROUP (ORDER BY n)::float8 AS median
+       FROM c`,
+    ),
+    pool.query<{ integrity: string; n: number }>(
+      'SELECT integrity, count(*)::int AS n FROM quotations WHERE integrity IS NOT NULL GROUP BY integrity',
+    ),
+    pool.query<{ key: string; n: number }>(
+      "SELECT credibility_status AS key, count(*)::int AS n FROM businesses WHERE credibility_status IN ('PENDING', 'VERIFIED', 'REJECTED') GROUP BY 1",
+    ),
+    pool.query<{ n: number }>("SELECT count(*)::int AS n FROM requirements WHERE status = 'OPEN'"),
+    pool.query<{ n: number }>("SELECT count(*)::int AS n FROM requirements WHERE status = 'CLOSED_NO_AWARD'"),
+  ]);
+
+  const h = histogram.rows[0];
+  const byIntegrity = Object.fromEntries(integrity.rows.map((r) => [r.integrity, r.n]));
+  const byStatus = Object.fromEntries(businesses.rows.map((r) => [r.key, r.n]));
+  res.json({
+    days,
+    queue: queue.rows,
+    requirements: requirements.rows,
+    quotationsPerRequirement: {
+      closedRequirements: h?.total ?? 0,
+      buckets: [
+        { label: '0', count: h?.b0 ?? 0 },
+        { label: '1–2', count: h?.b1 ?? 0 },
+        { label: '3–5', count: h?.b2 ?? 0 },
+        { label: '6+', count: h?.b3 ?? 0 },
+      ],
+    },
+    integrity: { valid: byIntegrity.VALID ?? 0, flagged: byIntegrity.FLAGGED ?? 0 },
+    figures: {
+      businesses: { pending: byStatus.PENDING ?? 0, verified: byStatus.VERIFIED ?? 0, rejected: byStatus.REJECTED ?? 0 },
+      openRequirements: open.rows[0]?.n ?? 0,
+      closedWithNoAward: noAward.rows[0]?.n ?? 0,
+      medianQuotationsPerClosedRequirement: h && h.total > 0 ? h.median : null,
+    },
+  });
 });

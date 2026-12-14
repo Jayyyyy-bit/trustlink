@@ -4,9 +4,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
-import { Activity, Building2, LayoutDashboard, Settings, ShieldCheck, Sparkles, type LucideIcon } from 'lucide-react-native';
+import { Activity, Building2, LayoutDashboard, Link2, LogOut, ScrollText, Settings, ShieldCheck, Sparkles, type LucideIcon } from 'lucide-react-native';
 import { breakpoint, color, font, fontSize, iconSize, letterSpacing, radius, space } from '../../components/ui/tokens';
 import { getDashboard } from '../../lib/api/admin';
+import { useAdminLogout } from './AdminHeader';
 
 interface NavLeaf {
   label: string;
@@ -20,6 +21,8 @@ const MAIN: NavLeaf[] = [
   { label: 'Dashboard', href: '/admin', Icon: LayoutDashboard, exact: true },
   { label: 'Verification', href: '/admin/verification', Icon: ShieldCheck },
   { label: 'Businesses', href: '/admin/businesses', Icon: Building2 },
+  { label: 'Audit log', href: '/admin/audit', Icon: ScrollText },
+  { label: 'Ledger integrity', href: '/admin/ledger', Icon: Link2 },
 ];
 
 const SYSTEM: NavLeaf[] = [
@@ -33,6 +36,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   const { width } = useWindowDimensions();
   const isWide = width >= breakpoint.desktop;
   const [pending, setPending] = useState(0);
+  const { busy, error, handleLogout } = useAdminLogout();
 
   // The waiting count rides on the Verification item, so a new submission is visible from anywhere.
   useEffect(() => {
@@ -96,6 +100,18 @@ export default function AdminShell({ children }: { children: ReactNode }) {
           </View>
           {SYSTEM.map((leaf) => renderLeaf(leaf, true))}
         </View>
+
+        <View style={{ flex: 1 }} />
+        {error && <Text style={styles.logoutError} accessibilityRole="alert">{error}</Text>}
+        <Pressable
+          onPress={handleLogout}
+          disabled={busy}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.item, styles.logout, pressed ? styles.logoutPressed : null, busy ? { opacity: 0.5 } : null]}
+        >
+          <LogOut size={iconSize.md} color={color.danger} strokeWidth={1.75} />
+          <Text style={styles.logoutLabel}>{busy ? 'Logging out…' : 'Log out'}</Text>
+        </Pressable>
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
     </View>
@@ -111,6 +127,10 @@ const styles = StyleSheet.create({
   itemPressed: { backgroundColor: color.surfaceSunken },
   itemLabel: { flex: 1, fontFamily: font.bodyMedium, fontSize: fontSize.base, color: color.inkMuted },
   itemLabelActive: { fontFamily: font.bodySemi, color: color.primary },
+  logout: { marginTop: space.lg, borderTopWidth: 1, borderTopColor: color.borderFaint, borderTopLeftRadius: 0, borderTopRightRadius: 0, paddingTop: space.md },
+  logoutPressed: { backgroundColor: color.dangerFaint },
+  logoutLabel: { flex: 1, fontFamily: font.bodySemi, fontSize: fontSize.base, color: color.danger },
+  logoutError: { fontFamily: font.body, fontSize: fontSize.sm, color: color.danger, paddingHorizontal: space.md },
   group: { marginTop: space.lg, gap: space.xs },
   groupHeader: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingBottom: space.xs },
   groupLabel: { fontFamily: font.mono, fontSize: fontSize.micro, letterSpacing: letterSpacing.label, textTransform: 'uppercase', color: color.inkFaint },

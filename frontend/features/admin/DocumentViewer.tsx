@@ -6,7 +6,8 @@
 // with, so on a phone this says where to review instead.
 import { createElement, useEffect, useState } from 'react';
 import { Platform, View, Text, StyleSheet } from 'react-native';
-import { color, font, fontSize, lineHeight, radius, space } from '../../components/ui/tokens';
+import { FileWarning } from 'lucide-react-native';
+import { color, font, fontSize, iconSize, lineHeight, radius, space } from '../../components/ui/tokens';
 import { fetchReviewDocument, type ReviewDocument } from '../../lib/api/admin';
 import { ApiError } from '../../lib/api/client';
 
@@ -71,14 +72,15 @@ export default function DocumentViewer({ businessId, document }: { businessId: s
 function Notice({ text, tone, link }: { text: string; tone?: 'error'; link?: { href: string; label: string } }) {
   return (
     <View style={[styles.frame, styles.notice]}>
-      <Text style={[styles.noticeText, tone === 'error' ? { color: color.danger } : null]}>{text}</Text>
+      {tone === 'error' && <FileWarning size={iconSize.lg} color={color.danger} strokeWidth={1.75} />}
+      <Text style={[styles.noticeText, tone === 'error' ? { color: color.danger } : null]} accessibilityRole={tone === 'error' ? 'alert' : undefined}>{text}</Text>
       {link && createElement('a', { href: link.href, target: '_blank', rel: 'noreferrer', style: { fontFamily: font.bodyMedium, fontSize: fontSize.sm, color: color.primary } }, link.label)}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  frame: { height: 520, borderWidth: 1, borderColor: color.border, borderRadius: radius.md, backgroundColor: color.surfaceSunken, overflow: 'hidden' },
+  frame: { height: 560, borderWidth: 1, borderColor: color.border, borderRadius: radius.lg, backgroundColor: color.surfaceSunken, overflow: 'hidden' },
   notice: { alignItems: 'center', justifyContent: 'center', gap: space.sm, padding: space.xl },
-  noticeText: { fontFamily: font.body, fontSize: fontSize.sm, lineHeight: lineHeight.sm, color: color.inkMuted, textAlign: 'center' },
+  noticeText: { maxWidth: 360, fontFamily: font.body, fontSize: fontSize.base, lineHeight: lineHeight.base, color: color.inkMuted, textAlign: 'center' },
 });

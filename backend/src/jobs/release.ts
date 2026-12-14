@@ -30,7 +30,7 @@ interface DueRequirementRow {
   ref: string;
 }
 
-interface SubmittedQuotationRow {
+export interface SubmittedQuotationRow {
   id: string;
   ref: string;
   respondent_id: string;
@@ -47,7 +47,7 @@ interface SubmittedQuotationRow {
 /** Rebuilds exactly the payload quotations.ts passed to appendLedgerEntry at submission
  *  time (see POST /quotations), from what's now stored on the row, so the hash it
  *  produces can be compared against the hash actually recorded in the ledger. */
-function submittedPayload(q: SubmittedQuotationRow, requirementRef: string): JsonValue {
+export function submittedPayload(q: SubmittedQuotationRow, requirementRef: string): JsonValue {
   return {
     ref: q.ref,
     requirementRef,
