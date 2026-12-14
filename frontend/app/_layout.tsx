@@ -11,6 +11,7 @@ import {
 } from '@expo-google-fonts/dm-sans';
 import { DMMono_400Regular, DMMono_500Medium } from '@expo-google-fonts/dm-mono';
 import AppHeader from '../components/ui/AppHeader';
+import AdminHeader from '../features/admin/AdminHeader';
 import { useSessionGuard } from '../features/auth/useSessionGuard';
 import { USE_MOCK_DATA } from '../lib/api/flags';
 import { mockViewer, mockAlerts } from '../features/home-feed/mock';
@@ -21,6 +22,11 @@ SplashScreen.preventAutoHideAsync();
  *  and anything under onboarding. */
 function isPreLoginRoute(pathname: string): boolean {
   return pathname === '/' || pathname.startsWith('/onboarding');
+}
+
+/** The admin area: its own header, its own sign-in, none of the business app around it. */
+function isAdminArea(pathname: string): boolean {
+  return pathname === '/admin' || pathname.startsWith('/admin/');
 }
 
 export default function RootLayout() {
@@ -43,7 +49,10 @@ export default function RootLayout() {
 
   return (
     <View style={{ flex: 1 }}>
-      {!isPreLoginRoute(pathname) && (
+      {isAdminArea(pathname) ? (
+        // The admin area has its own minimal header, and the sign-in page none at all.
+        pathname === '/admin/login' ? null : <AdminHeader />
+      ) : !isPreLoginRoute(pathname) && (
         <AppHeader
           viewer={USE_MOCK_DATA ? mockViewer : business}
           // No notifications endpoint yet, so there's no real count to show.

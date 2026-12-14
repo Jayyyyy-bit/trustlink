@@ -97,21 +97,81 @@ persisting it in plain text.
 
 An account is created with no business attached (`UNVERIFIED`). `POST /businesses`
 creates the business from onboarding, links it to the calling account, and sets
-`credibility_status` to `PENDING`. **Moving a business from `PENDING` to
-`VERIFIED` is manual for now: there is no route for it.** Verify a business by
-updating it directly in the database, e.g.:
+`credibility_status` to `PENDING`. An admin then approves or rejects it (below).
+
+### Admin review
+
+The admin area is separate from the business app. An admin account has **no business and can
+never get one** (migration 011 enforces it in the database too), and it can't post requirements,
+submit quotations, upload documents, create a business or appear in the feed: every business
+route turns admin accounts away with 403 (`authenticate` in `src/middleware/auth.ts`). In the
+other direction, a business account can't sign in to the admin area or use `/admin`.
+
+Admins sign in at `/admin/login` in the app (`POST /auth/admin/login`), never through the
+business login, and land on the review queue at `/admin`. Failed admin sign-ins are limited to 10
+per email per 15 minutes (in memory, per server instance).
+
+There is no signup or route that makes an admin. Create one directly in the database, with a
+brand-new email (one that already has a business account is refused):
+
+```bash
+npm run create-admin -- name@example.com
+```
+
+That generates a 24-character password and prints it once. It is not stored anywhere readable, so
+save it then; if it is lost, delete the account (below) and create it again. To choose the
+password yourself, set `ADMIN_PASSWORD` (12+ characters) for that one command. It runs against
+whatever `DATABASE_URL` points at.
+
+Or in SQL, with a bcrypt hash you made yourself (cost 12):
+
+```bash
+node -e "require('bcrypt').hash(process.argv[1], 12).then(console.log)" 'the-password'
+```
 
 ```sql
-UPDATE businesses SET credibility_status = 'VERIFIED', credibility_verified_at = now()
-WHERE id = '<business id>';
+INSERT INTO accounts (id, email, password_hash, is_admin)
+VALUES (gen_random_uuid()::text, 'name@example.com', '<the hash>', true);
 ```
+
+To remove admin access, delete the account (`DELETE FROM refresh_tokens WHERE account_id = '<id>';
+DELETE FROM accounts WHERE id = '<id>';`). Existing sessions stop working at once, because the
+role is read from the database on every request. Do not set `is_admin` on an account that
+has a business: the database refuses it.
+
+The admin app (`/admin`) has a sidebar: **Dashboard**, **Verification**, **Businesses**, and
+**System settings** with **System health** and **AI status**.
+
+Routes, all admin-only:
+
+- `GET /admin/dashboard` — verification and account counts, request and quotation counts by
+  status, recent decisions
+- `GET /admin/businesses?status=PENDING|VERIFIED|REJECTED|EXPIRED|UNVERIFIED|ALL&q=name` — the
+  queue (default `PENDING`, newest submission first) and, with `ALL`, the business directory
+- `GET /admin/businesses/:id` — what the business entered, its documents' metadata, and which
+  required documents are missing
+- `GET /admin/businesses/:id/documents/:type` — the file itself
+- `POST /admin/businesses/:id/approve` — `VERIFIED`, dated now, re-check due in 12 months
+- `POST /admin/businesses/:id/reject` `{ reason }` — `REJECTED`, with the reason kept
+- `GET /admin/system/health` — API uptime, database reachability and size, migrations applied,
+  pgvector, and the release job's last run
+- `GET /admin/system/ai` — the embeddings provider: whether a key is set (never the key), the
+  model, how much of the data has an embedding, and the last success/failure
+- `POST /admin/system/ai/test` — one real embedding call to prove the provider works (at most
+  one every 5 seconds)
+
+System health and AI call history describe the running server process, so they reset when it
+restarts. Only a `PENDING` business can be decided (409 otherwise, so two admins can't both act).
+Approval also refuses if a required document is missing. Who decided, and when, is kept in
+`reviewed_by` / `reviewed_at`.
 
 ### Verification documents
 
-Documents are for the verifying team only. No route returns their content — not to the
-owner, not on a profile — and the `business_documents` table is joined into no response. To
-review one, read it from the database (`content` is `bytea`; `filename` and `mime_type`
-say what it is). There is no reviewer role or screen yet.
+Documents are for the verifying team only. The one place a file's content is served is
+`GET /admin/businesses/:id/documents/:type`, to an admin, and only while the business is
+`PENDING`: once it is approved or rejected that route answers 409. No other route returns
+content — not to the owner, not on a profile — and `business_documents` is joined into no other
+response. Responses are `no-store` with a restrictive CSP and `nosniff`.
 
 The bytes are stored in Postgres, in `business_documents` (migration 005), because Neon
 has no object storage. That is fine at this scale (10 MB cap, at most four per business);

@@ -11,6 +11,8 @@ export interface Me {
   accountId: string;
   business: Business | null;
   businessStatus: BusinessStatus;
+  /** Whether this account may use the admin review screen. The server checks it again. */
+  isAdmin: boolean;
 }
 
 export function getMe(): Promise<Me> {

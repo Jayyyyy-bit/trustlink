@@ -8,13 +8,33 @@
 import 'dotenv/config';
 import { pool } from '../db/pool';
 import type { SpecRow } from '../types';
+import { recordAiFailure, recordAiSuccess } from './system-status';
 
 const EMBEDDINGS_URL = 'https://api.openai.com/v1/embeddings';
 // Must produce 1536 dimensions to match the vector(1536) columns.
 const MODEL = process.env.EMBEDDING_MODEL ?? 'text-embedding-3-small';
 const MAX_INPUT_CHARS = 20_000;
 
+/** Whether a provider key is configured (never the key itself). */
+export function embeddingsConfigured(): boolean {
+  return Boolean(process.env.OPENAI_API_KEY);
+}
+
+export const EMBEDDING_MODEL = MODEL;
+
+/** Every call is recorded for the admin AI status page. */
 export async function embedTexts(texts: string[]): Promise<number[][]> {
+  try {
+    const vectors = await requestEmbeddings(texts);
+    recordAiSuccess();
+    return vectors;
+  } catch (err) {
+    recordAiFailure(err);
+    throw err;
+  }
+}
+
+async function requestEmbeddings(texts: string[]): Promise<number[][]> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     throw new Error('OPENAI_API_KEY is not set');

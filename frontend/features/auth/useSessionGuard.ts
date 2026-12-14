@@ -3,7 +3,7 @@
 // of letting them fill in a screen whose submit can only fail. The same GET /me check says
 // who is logged in, so it also feeds the app header. Mounted once, by the root layout.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { onSessionEnd } from '../../lib/api/client';
 import { USE_MOCK_DATA } from '../../lib/api/flags';
@@ -24,11 +24,18 @@ export function checkSession(): void {
 export function useSessionGuard(pathname: string, ready: boolean): Business | null {
   const router = useRouter();
   const [business, setBusiness] = useState<Business | null>(null);
+  // Which login a dead session should go back to depends on where the user was.
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
 
   useEffect(() => {
     if (!ready) return;
     return onSessionEnd(() => {
-      router.replace({ pathname: '/', params: { auth: 'login', session: 'ended' } });
+      if (pathnameRef.current.startsWith('/admin')) {
+        router.replace({ pathname: '/admin/login', params: { session: 'ended' } });
+      } else {
+        router.replace({ pathname: '/', params: { auth: 'login', session: 'ended' } });
+      }
     });
   }, [ready, router]);
 
@@ -36,21 +43,31 @@ export function useSessionGuard(pathname: string, ready: boolean): Business | nu
     if (!ready || USE_MOCK_DATA) return;
     // `/` is the only screen that doesn't need an account. It's also where a different
     // account can log in, so never carry the previous one's business past it.
-    if (pathname === '/') {
+    // The admin sign-in is the same: it has no session to check, and checking would only
+    // bounce a signed-out visitor straight back to it.
+    if (pathname === '/' || pathname === '/admin/login') {
       setBusiness(null);
       return;
     }
+    const inAdminArea = pathname === '/admin' || pathname.startsWith('/admin/');
     let stale = false;
     getMe().then(
       (me) => {
-        if (!stale) setBusiness(me.business);
+        if (stale) return;
+        // An admin account has no business and no place in the business app: the review queue
+        // is its home.
+        if (me.isAdmin && !inAdminArea) {
+          router.replace('/admin');
+          return;
+        }
+        setBusiness(me.business);
       },
       () => {}, // Same as checkSession: a dead session redirects, anything else isn't ours to report.
     );
     return () => {
       stale = true;
     };
-  }, [ready, pathname]);
+  }, [ready, pathname, router]);
 
   return business;
 }
