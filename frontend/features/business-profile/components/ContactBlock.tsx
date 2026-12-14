@@ -13,6 +13,7 @@ export function ContactBlock({
   contactDraft,
   mobileDraft,
   onEdit,
+  canEdit = true,
   onChangeContact,
   onChangeMobile,
   onSave,
@@ -23,6 +24,8 @@ export function ContactBlock({
   contactDraft: string;
   mobileDraft: string;
   onEdit: () => void;
+  /** False when the server can't save contact changes yet. */
+  canEdit?: boolean;
   onChangeContact: (v: string) => void;
   onChangeMobile: (v: string) => void;
   onSave: () => void;
@@ -33,7 +36,7 @@ export function ContactBlock({
       <View style={sharedStyles.blockHeaderRow}>
         <SectionLabel>Contact person</SectionLabel>
         <View style={{ flex: 1 }} />
-        {!editing && (
+        {!editing && canEdit && (
           <Pressable onPress={onEdit}>
             <Text style={sharedStyles.linkText}>Edit</Text>
           </Pressable>

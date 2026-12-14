@@ -6,7 +6,7 @@
 import { apiFetch, apiUpload } from './client';
 import { USE_MOCK_DATA } from './flags';
 
-export type DocumentType = 'DTI' | 'SEC' | 'BIR' | 'MAYORS_PERMIT';
+export type DocumentType = 'DTI' | 'SEC' | 'CDA' | 'BIR' | 'MAYORS_PERMIT';
 
 export interface UploadedDocument {
   id: string;

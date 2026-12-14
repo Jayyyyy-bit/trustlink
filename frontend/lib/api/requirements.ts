@@ -35,6 +35,11 @@ export function listRecentlyClosed(): Promise<Requirement[]> {
   return apiFetch<Requirement[]>('/requirements/closed');
 }
 
+/** One business's requests that are still open, soonest closing first (for its profile). */
+export function listBusinessRequirements(businessId: string): Promise<Requirement[]> {
+  return apiFetch<Requirement[]>(`/requirements/by-business/${encodeURIComponent(businessId)}`);
+}
+
 /** What the caller has bookmarked, most recently saved first. Closed ones stay in. */
 export function listSavedRequirements(): Promise<Requirement[]> {
   return apiFetch<Requirement[]>('/requirements/saved');

@@ -16,6 +16,8 @@ import { USE_MOCK_DATA } from '../lib/api/flags';
 import { ApiError } from '../lib/api/client';
 import { getRequirement } from '../lib/api/requirements';
 import { getBusiness } from '../lib/api/businesses';
+import { getMe } from '../lib/api/me';
+import { VerificationGate } from '../features/post-requirement/VerificationGate';
 import { submitQuotation, withdrawQuotation } from '../lib/api/quotations';
 import type { Business, LedgerEntry, Quotation, Requirement } from '../lib/types';
 
@@ -23,7 +25,7 @@ export default function QuotationRoute() {
   const { dev, ref } = useLocalSearchParams<{ dev?: string; ref?: string }>();
   const router = useRouter();
 
-  const [context, setContext] = useState<{ requirement: Requirement; buyer: Business } | null>(null);
+  const [context, setContext] = useState<{ requirement: Requirement; buyer: Business; viewer: Business | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const [submission, setSubmission] = useState<{ quotation: Quotation; ledgerEntry: LedgerEntry } | null>(
@@ -37,8 +39,8 @@ export default function QuotationRoute() {
     setContext(null);
     try {
       const requirement = await getRequirement(ref);
-      const buyer = await getBusiness(requirement.buyerId);
-      setContext({ requirement, buyer });
+      const [buyer, me] = await Promise.all([getBusiness(requirement.buyerId), getMe()]);
+      setContext({ requirement, buyer, viewer: me.business });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load this request.');
     }
@@ -91,6 +93,18 @@ export default function QuotationRoute() {
         <ScrollView style={{ flex: 1, backgroundColor: color.canvas }}>
           <QuotationSubmissionSkeleton />
         </ScrollView>
+      );
+    }
+
+    // Blocked here, not at submit: the backend only accepts a quotation from a VERIFIED business.
+    if (context.viewer && context.viewer.credibility.status !== 'VERIFIED') {
+      return (
+        <VerificationGate
+          status={context.viewer.credibility.status}
+          action="quote"
+          onViewStatus={() => router.push({ pathname: '/business', params: { id: context.viewer!.id } })}
+          onBack={() => router.back()}
+        />
       );
     }
 

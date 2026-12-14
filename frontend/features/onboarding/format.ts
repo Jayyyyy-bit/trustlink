@@ -63,23 +63,35 @@ export function summarizeList(items: string[], max = 4): string {
   return `${items.slice(0, max).join(' · ')} · +${items.length - max} more`;
 }
 
-/** DTI registers a sole proprietorship's business name; SEC registers a partnership or
- *  corporation. A cooperative registers with the CDA in reality, but the product only asks
- *  for one of two documents here, so it is bucketed with the SEC path — the closer
- *  analogue of the two. */
-export function registrationDocSpec(type: BusinessType): { key: 'DTI' | 'SEC'; name: string; help: string } {
-  if (type === 'SOLE_PROP') {
-    return {
-      key: 'DTI',
-      name: 'DTI certificate of business name registration',
-      help: 'The certificate issued when you registered your business name with the DTI.',
-    };
+/** The registration certificate each business type is asked for. Keep in step with
+ *  `registrationDocumentType` in the backend's lib/documents.ts. */
+export function registrationDocSpec(type: BusinessType): { key: 'DTI' | 'SEC' | 'CDA'; name: string; help: string } {
+  switch (type) {
+    case 'SOLE_PROP':
+      return {
+        key: 'DTI',
+        name: 'DTI certificate of business name registration',
+        help: 'The certificate issued when you registered your business name with the DTI.',
+      };
+    case 'PARTNERSHIP':
+      return {
+        key: 'SEC',
+        name: 'SEC certificate of registration',
+        help: 'The certificate issued when your partnership was registered with the SEC.',
+      };
+    case 'CORPORATION':
+      return {
+        key: 'SEC',
+        name: 'SEC certificate of registration',
+        help: 'The certificate issued when your corporation was registered with the SEC.',
+      };
+    case 'COOPERATIVE':
+      return {
+        key: 'CDA',
+        name: 'CDA certificate of registration',
+        help: 'The certificate issued when your cooperative was registered with the CDA.',
+      };
   }
-  return {
-    key: 'SEC',
-    name: 'SEC certificate of registration',
-    help: 'The certificate issued when your business was registered with the SEC.',
-  };
 }
 
 /** "2.4 MB", or "640 KB" under a megabyte. */

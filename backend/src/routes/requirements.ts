@@ -332,6 +332,19 @@ requirementsRouter.get('/closed', authenticate, async (req, res) => {
   res.json(rows.map(toRequirement));
 });
 
+// GET /requirements/by-business/:businessId — one business's requests that are still open, soonest
+// closing first. What a business profile shows. Counts only, like every list here: quotation
+// contents are only ever served by /:ref below. Drafts, closed and cancelled ones never appear.
+requirementsRouter.get('/by-business/:businessId', authenticate, async (req, res) => {
+  const { rows } = await pool.query<RequirementRow>(
+    `SELECT ${REQUIREMENT_COLUMNS} FROM requirements
+     WHERE buyer_id = $1 AND status = 'OPEN' AND closing_at > now()
+     ORDER BY closing_at ASC`,
+    [req.params.businessId],
+  );
+  res.json(rows.map(toRequirement));
+});
+
 // GET /requirements/saved — what the caller has bookmarked, most recently saved first. Includes
 // ones that have since closed, so a saved item never just disappears.
 requirementsRouter.get('/saved', authenticate, async (req, res) => {

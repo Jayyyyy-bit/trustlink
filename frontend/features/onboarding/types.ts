@@ -35,7 +35,7 @@ export interface BusinessDraft {
 /** What is on the server by the time the step submits: the files themselves were uploaded
  *  one by one as they were picked, so this only records what is there. */
 export interface DocumentsDraft {
-  /** DTI certificate for a sole proprietorship, SEC certificate otherwise. */
+  /** DTI certificate for a sole proprietorship, SEC for a partnership or corporation, CDA for a cooperative. */
   registrationDoc: UploadedDocument;
   birDoc: UploadedDocument;
   /** Optional — not needed to get verified, relevant only for reaching Tier 3 sooner. */

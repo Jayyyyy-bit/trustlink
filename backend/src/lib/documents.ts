@@ -4,7 +4,7 @@
 
 import type { BusinessType } from '../types';
 
-export const DOCUMENT_TYPES = ['DTI', 'SEC', 'BIR', 'MAYORS_PERMIT'] as const;
+export const DOCUMENT_TYPES = ['DTI', 'SEC', 'CDA', 'BIR', 'MAYORS_PERMIT'] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
@@ -19,9 +19,16 @@ export const DOCUMENT_MIME_TYPES = [
 ] as const;
 export type DocumentMimeType = (typeof DOCUMENT_MIME_TYPES)[number];
 
-/** DTI registers a sole proprietorship's name; everything else registers with the SEC. */
-export function registrationDocumentType(businessType: BusinessType): 'DTI' | 'SEC' {
-  return businessType === 'SOLE_PROP' ? 'DTI' : 'SEC';
+/** Which agency's certificate proves the business exists: DTI for a sole proprietorship (business
+ *  name registration), SEC for a partnership or corporation, CDA for a cooperative. BIR Form 2303
+ *  is required on top of this for all four; the Mayor's permit is always optional. */
+export function registrationDocumentType(businessType: BusinessType): 'DTI' | 'SEC' | 'CDA' {
+  switch (businessType) {
+    case 'SOLE_PROP': return 'DTI';
+    case 'PARTNERSHIP':
+    case 'CORPORATION': return 'SEC';
+    case 'COOPERATIVE': return 'CDA';
+  }
 }
 
 export function requiredDocumentTypes(businessType: BusinessType): DocumentType[] {

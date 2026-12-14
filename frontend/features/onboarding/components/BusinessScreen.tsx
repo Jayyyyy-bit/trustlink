@@ -100,7 +100,7 @@ export function BusinessScreen({ initial, onContinue, onSave, reportContinue }: 
         <View style={{ gap: space.md }}>
           <View>
             <Text style={sharedStyles.fieldLabel}>Registered business name</Text>
-            <Text style={sharedStyles.fieldCaption}>Exactly as it appears on your DTI or SEC certificate. We check the two against each other.</Text>
+            <Text style={sharedStyles.fieldCaption}>Exactly as it appears on your DTI, SEC or CDA certificate. We check the two against each other.</Text>
             <TextInput
               value={registeredName}
               onChangeText={setRegisteredName}

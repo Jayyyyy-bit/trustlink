@@ -1,6 +1,6 @@
 // features/business-profile/components/NameReadRow.tsx
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { color, font, fontSize, radius, space } from '../../../components/ui/tokens';
+import { color, font, fontSize, letterSpacing, lineHeight, radius, space } from '../../../components/ui/tokens';
 import type { Business } from '../../../lib/types';
 import { businessStatusLabel, statusTone, tierLabel } from '../format';
 import { Pill } from './Pill';
@@ -36,7 +36,8 @@ export function NameReadRow({
 
 const styles = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.md },
-  displayName: { fontFamily: font.display, fontSize: fontSize.xl, color: color.ink },
+  // The biggest type on the page: the business is what this page is about.
+  displayName: { fontFamily: font.display, fontSize: fontSize.display, lineHeight: lineHeight.display, letterSpacing: letterSpacing.tight, color: color.ink },
   editChip: {
     borderWidth: 1,
     borderColor: color.border,

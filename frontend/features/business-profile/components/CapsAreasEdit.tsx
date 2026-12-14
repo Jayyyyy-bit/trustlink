@@ -1,76 +1,78 @@
 // features/business-profile/components/CapsAreasEdit.tsx
-import { View, TextInput, Text, StyleSheet } from 'react-native';
-import { color, font, fontSize, lineHeight, radius, space } from '../../../components/ui/tokens';
+// Capabilities and service areas are picked from fixed lists, the same ones onboarding offers:
+// the capabilities of the business's own industry, and the cities of Metro Manila. The base city
+// is locked in. The server enforces the same rules (src/lib/catalog.ts).
+import { View, Text, StyleSheet } from 'react-native';
+import { color, font, fontSize, letterSpacing, lineHeight, radius, space } from '../../../components/ui/tokens';
 import { sharedStyles } from '../sharedStyles';
 import { FieldLabel } from './FieldLabel';
 import { ActionButton } from './ActionButton';
-import { RemovableChip } from './Chips';
+import { ToggleChip } from './Chips';
 
 export function CapsAreasEdit({
   capsDraft,
   areasDraft,
-  newCap,
-  newArea,
-  onChangeNewCap,
-  onChangeNewArea,
-  onAddCap,
-  onAddArea,
-  onRemoveCap,
-  onRemoveArea,
+  capabilityPool,
+  cityPool,
+  baseCity,
+  capMin,
+  capMax,
+  onToggleCap,
+  onToggleArea,
   onSave,
   onCancel,
 }: {
   capsDraft: string[];
   areasDraft: string[];
-  newCap: string;
-  newArea: string;
-  onChangeNewCap: (v: string) => void;
-  onChangeNewArea: (v: string) => void;
-  onAddCap: () => void;
-  onAddArea: () => void;
-  onRemoveCap: (index: number) => void;
-  onRemoveArea: (index: number) => void;
+  /** Everything this business's industry offers. */
+  capabilityPool: string[];
+  cityPool: string[];
+  /** Always in the service areas and can't be removed. */
+  baseCity: string;
+  capMin: number;
+  capMax: number;
+  onToggleCap: (capability: string) => void;
+  onToggleArea: (city: string) => void;
   onSave: () => void;
   onCancel: () => void;
 }) {
+  const tooFew = capsDraft.length < capMin;
+  const tooMany = capsDraft.length > capMax;
+  const hint = tooFew
+    ? `Choose at least ${capMin} capabilities.`
+    : tooMany
+      ? `Choose at most ${capMax} capabilities.`
+      : null;
+  // A saved value that isn't in the list any more (older data) stays visible so it can be removed.
+  const caps = [...capabilityPool, ...capsDraft.filter((c) => !capabilityPool.includes(c))];
+  const areas = [...cityPool, ...areasDraft.filter((a) => !cityPool.includes(a))];
+
   return (
     <View style={sharedStyles.block}>
       <Text style={styles.editHint}>
         Capabilities and service areas decide which requests Trustlink matches and recommends to you.
       </Text>
 
-      <FieldLabel>Capabilities</FieldLabel>
-      <View style={sharedStyles.chipsWrap}>
-        {capsDraft.map((c, i) => <RemovableChip key={`${c}-${i}`} label={c} onRemove={() => onRemoveCap(i)} />)}
+      <View style={styles.labelRow}>
+        <FieldLabel>Capabilities</FieldLabel>
+        <Text style={[styles.count, tooFew || tooMany ? styles.countOff : null]}>{capsDraft.length} of {capMax} selected</Text>
       </View>
-      <View style={styles.addRow}>
-        <TextInput
-          value={newCap}
-          onChangeText={onChangeNewCap}
-          placeholder="Add a capability"
-          placeholderTextColor={color.inkFaint}
-          style={[sharedStyles.input, styles.addInput]}
-        />
-        <ActionButton label="Add" variant="outline" onPress={onAddCap} />
+      <View style={sharedStyles.chipsWrap}>
+        {caps.map((c) => (
+          <ToggleChip key={c} label={c} selected={capsDraft.includes(c)} onPress={() => onToggleCap(c)} />
+        ))}
       </View>
 
       <FieldLabel>Service areas</FieldLabel>
       <View style={sharedStyles.chipsWrap}>
-        {areasDraft.map((a, i) => <RemovableChip key={`${a}-${i}`} label={a} onRemove={() => onRemoveArea(i)} />)}
-      </View>
-      <View style={styles.addRow}>
-        <TextInput
-          value={newArea}
-          onChangeText={onChangeNewArea}
-          placeholder="Add a city or province"
-          placeholderTextColor={color.inkFaint}
-          style={[sharedStyles.input, styles.addInput]}
-        />
-        <ActionButton label="Add" variant="outline" onPress={onAddArea} />
+        {areas.map((a) => (
+          <ToggleChip key={a} label={a} selected={areasDraft.includes(a)} locked={a === baseCity} onPress={() => onToggleArea(a)} />
+        ))}
       </View>
 
+      {hint && <Text style={styles.hint}>{hint}</Text>}
       <View style={sharedStyles.editActionsRow}>
-        <ActionButton label="Save changes" variant="primary" onPress={onSave} />
+        <ActionButton label="Save changes" variant="primary" disabled={tooFew || tooMany || areasDraft.length === 0} onPress={onSave} />
         <ActionButton label="Cancel" variant="text" onPress={onCancel} />
       </View>
     </View>
@@ -79,6 +81,8 @@ export function CapsAreasEdit({
 
 const styles = StyleSheet.create({
   editHint: { fontFamily: font.body, fontSize: fontSize.sm, lineHeight: lineHeight.sm, color: color.inkMuted, backgroundColor: color.primaryFaint, borderRadius: radius.md, padding: space.md },
-  addRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' },
-  addInput: { flex: 1, minWidth: 160, marginTop: 0 },
+  labelRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  count: { fontFamily: font.mono, fontSize: fontSize.micro, letterSpacing: letterSpacing.label, textTransform: 'uppercase', color: color.inkFaint },
+  countOff: { color: color.danger },
+  hint: { fontFamily: font.body, fontSize: fontSize.sm, color: color.danger },
 });

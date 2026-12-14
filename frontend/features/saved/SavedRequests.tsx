@@ -18,9 +18,11 @@ export interface SavedRequestsProps {
   /** Removes the bookmark. */
   onUnsave?: (requirementId: string) => void;
   onBrowse?: () => void;
+  /** The viewer isn't verified, so quotations aren't open to them yet. */
+  quotesLocked?: boolean;
 }
 
-export default function SavedRequests({ requirements, buyers, onOpenRequirement, onSubmitQuotation, onUnsave, onBrowse }: SavedRequestsProps) {
+export default function SavedRequests({ requirements, buyers, onOpenRequirement, onSubmitQuotation, onUnsave, onBrowse, quotesLocked }: SavedRequestsProps) {
   const { width } = useWindowDimensions();
   const wide = width >= breakpoint.desktop;
   const [now, setNow] = useState(() => Date.now());
@@ -58,6 +60,7 @@ export default function SavedRequests({ requirements, buyers, onOpenRequirement,
                   saved
                   quoted={false}
                   canSubmit={!closed}
+                  quotesLocked={quotesLocked}
                   onToggleSave={() => onUnsave?.(r.id)}
                   onSubmitQuotation={() => onSubmitQuotation?.(r.id)}
                   onSelect={() => onOpenRequirement?.(r.id)}

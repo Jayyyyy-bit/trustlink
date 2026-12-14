@@ -1,4 +1,5 @@
 // features/business-profile/components/BusinessDetailsBlock.tsx
+import { useState } from 'react';
 import { View, Text, TextInput, Pressable } from 'react-native';
 import { space } from '../../../components/ui/tokens';
 import type { Business } from '../../../lib/types';
@@ -8,6 +9,7 @@ import { SectionLabel } from './SectionLabel';
 import { FieldLabel } from './FieldLabel';
 import { LabelValueRow } from './LabelValueRow';
 import { ActionButton } from './ActionButton';
+import { TypeInfoButton, TypeInfoPanel } from './TypeInfo';
 
 export function BusinessDetailsBlock({
   business,
@@ -32,6 +34,7 @@ export function BusinessDetailsBlock({
   onSave: () => void;
   onCancel: () => void;
 }) {
+  const [typeInfoOpen, setTypeInfoOpen] = useState(false);
   return (
     <View style={sharedStyles.sideBlock}>
       <View style={sharedStyles.blockHeaderRow}>
@@ -46,7 +49,12 @@ export function BusinessDetailsBlock({
       {!editing ? (
         <View style={{ gap: space.sm, marginTop: space.md }}>
           <LabelValueRow label="Registered name" value={business.registeredName} />
-          <LabelValueRow label="Business type" value={businessTypeLabel(business.businessType)} />
+          <LabelValueRow
+            label="Business type"
+            value={businessTypeLabel(business.businessType)}
+            accessory={<TypeInfoButton open={typeInfoOpen} onPress={() => setTypeInfoOpen((v) => !v)} />}
+          />
+          {typeInfoOpen && <TypeInfoPanel type={business.businessType} />}
           <LabelValueRow label="Industry" value={business.category} />
           <LabelValueRow label="Registered location" value={`${business.city}, ${business.province}`} />
         </View>

@@ -1,4 +1,5 @@
 // features/home-feed/components/RequirementCard.tsx
+import { plural } from '../../../lib/plural';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ViewStyle } from 'react-native';
@@ -76,6 +77,7 @@ export function RequirementCard({
   onSubmitQuotation,
   onSelect,
   canSubmit = true,
+  quotesLocked = false,
 }: {
   requirement: Requirement;
   buyer: FeedBuyer;
@@ -87,6 +89,9 @@ export function RequirementCard({
   onSelect: () => void;
   /** False once the requirement has closed: there is nothing left to submit to. */
   canSubmit?: boolean;
+  /** The viewer's business isn't verified yet, so quotations aren't open to it. Replaces the
+   *  Submit button with a disabled note instead of letting them fill a form that is refused. */
+  quotesLocked?: boolean;
 }) {
   const { label: countdownLabel, closed, hoursLeft } = formatCompactCountdown(requirement.closingAt, now);
   const matched = Boolean(requirement.matchReason);
@@ -134,7 +139,7 @@ export function RequirementCard({
             <TierTag tier={buyer.credibility.tier} />
           </View>
           <Text style={styles.mutedSmall}>
-            {buyer.credibility.requirementsPosted} requests posted · {buyer.credibility.requirementsAwarded} awarded on Trustlink
+            {plural(buyer.credibility.requirementsPosted, 'request')} posted · {buyer.credibility.requirementsAwarded} awarded on Trustlink
           </Text>
         </View>
       </View>
@@ -178,7 +183,10 @@ export function RequirementCard({
           icon={<BookmarkIcon filled={saved} tone={saved ? color.primary : color.inkMuted} />}
         />
         <FeedButton label="View request" variant="outline" onPress={onSelect} />
-        {canSubmit && (
+        {canSubmit && quotesLocked && (
+          <FeedButton label="Quotations open once verified" variant="text" disabled onPress={() => {}} />
+        )}
+        {canSubmit && !quotesLocked && (
           <FeedButton
             label={quoted ? 'Quotation sent' : 'Submit quotation'}
             variant={quoted ? 'text' : 'primary'}
